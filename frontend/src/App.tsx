@@ -58,12 +58,25 @@ function saveDevice(id: string) {
   try { window.localStorage.setItem(DEVICE_KEY, id); } catch { /* in-memory only */ }
 }
 
+// The open screen survives a refresh so a recording page is not lost mid-session.
+const VIEW_KEY = "scentinel.view";
+function readView(): string | null {
+  try { return window.localStorage.getItem(VIEW_KEY); } catch { return null; }
+}
+function saveView(v: string) {
+  try { window.localStorage.setItem(VIEW_KEY, v); } catch { /* in-memory only */ }
+}
+
 export function App() {
   const auth = useAuth();
   const [deviceId, setDeviceId] = useState(
     () => readDevice() || "scentinel-sim",
   );
-  const [view, setView] = useState<View>("overview");
+  const [view, setView] = useState<View>(() => {
+    const stored = readView();
+    const known = NAV.some((g) => g.items.some((i) => i.id === stored));
+    return known ? (stored as View) : "overview";
+  });
   const [wsState, setWsState] = useState("closed");
   const [lastEvent, setLastEvent] = useState<string>("");
   const [backend, setBackend] = useState<"unknown" | "ok" | "down">("unknown");
@@ -81,6 +94,10 @@ export function App() {
   useEffect(() => {
     saveDevice(deviceId);
   }, [deviceId]);
+
+  useEffect(() => {
+    saveView(view);
+  }, [view]);
 
   useEffect(() => {
     if (!ready || gated) return;

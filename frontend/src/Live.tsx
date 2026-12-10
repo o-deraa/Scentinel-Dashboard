@@ -2,19 +2,10 @@ import { useMemo, useState } from "react";
 import { api } from "./api";
 import { AlarmPanel } from "./AlarmPanel";
 import { usePoll } from "./hooks";
-import { baselineOf, SensorChart, SENSORS, useHistory, type SensorKey } from "./TrendChart";
+import { baselineOf, MiniSpark, SensorChart, SENSORS, useHistory, type SensorKey } from "./TrendChart";
+import { INSTALLED, INSTALLED_KEYS, QUALITY_TEXT, qualityTone, socketLabels } from "./sensors";
 import { Card, Pill, SectionHead } from "./ui";
 import { Icon } from "./Icon";
-
-const STATUS_TEXT: Record<string, string> = {
-  ok: "ok",
-  warming_up: "warming up",
-  missing: "no signal",
-  invalid: "invalid signal",
-  saturated: "saturated",
-  flatline: "flatline",
-  unverified: "unverified",
-};
 
 const PREDICTION_TEXT: Record<string, string> = {
   ready: "",
@@ -22,12 +13,6 @@ const PREDICTION_TEXT: Record<string, string> = {
   invalid_input: "Sensor input unusable",
   stale: "Telemetry stale",
 };
-
-function statusTone(status: string | undefined) {
-  if (status === "ok") return "ok";
-  if (status === "warming_up" || status === "unverified" || status == null) return "warn";
-  return "bad";
-}
 
 const WINDOWS: { label: string; value: number | null }[] = [
   { label: "60 s", value: 60 },
@@ -38,18 +23,19 @@ const WINDOWS: { label: string; value: number | null }[] = [
 
 export function Live({ deviceId }: { deviceId: string }) {
   const { data, error } = usePoll(() => api.live(deviceId), 3000, [deviceId]);
+  const cfg = usePoll(() => api.config(), 20000);
   const history = useHistory(deviceId);
   const [windowS, setWindowS] = useState<number | null>(300);
   const [mode, setMode] = useState<"abs" | "delta">("abs");
   const [hidden, setHidden] = useState<Set<SensorKey>>(new Set());
 
-  const allKeys = SENSORS.map((s) => s.key);
-  const baseline = useMemo(() => baselineOf(history, allKeys), [history]);
+  const baseline = useMemo(() => baselineOf(history, INSTALLED_KEYS), [history]);
+  const sockets = socketLabels(cfg.data ?? undefined);
 
   if (error) {
     return (
       <section className="page">
-        <SectionHead title="Live Monitoring" sub="Sensor trends, readings and detection for one device." />
+        <SectionHead title="Live Monitoring" sub="Sensor readings, trend and detection for one device." />
         <div className="empty">
           <b>Nothing to show for {deviceId}</b>
           No telemetry has been stored for this device, or the API rejected the request.
@@ -62,7 +48,7 @@ export function Live({ deviceId }: { deviceId: string }) {
   if (!data) {
     return (
       <section className="page">
-        <SectionHead title="Live Monitoring" sub="Sensor trends, readings and detection for one device." />
+        <SectionHead title="Live Monitoring" sub="Sensor readings, trend and detection for one device." />
         <p className="loading">waiting for the first sample from {deviceId}</p>
       </section>
     );
@@ -113,6 +99,44 @@ export function Live({ deviceId }: { deviceId: string }) {
         </p>
       )}
 
+      <div className="sensor-grid">
+        {INSTALLED.map(({ key, label }) => {
+          const q = data.quality[key];
+          const v = data.readings[key];
+          const tone = qualityTone(q?.status);
+          const base = baseline?.values[key];
+          const delta = base != null && v != null ? v - base : null;
+          return (
+            <article key={key} className={`sensor-card tone-${tone}`}>
+              <header>
+                <span className="sensor-name">
+                  {label}
+                  {sockets[key] && <small className="socket-tag">{sockets[key]}</small>}
+                </span>
+                <span className={`status status-${q?.status ?? "unverified"}`}>
+                  {QUALITY_TEXT[q?.status ?? "unverified"] ?? q?.status}
+                </span>
+              </header>
+              <div className="sensor-value">
+                {v == null ? "n/a" : Math.round(v)}<span className="unit">mV</span>
+              </div>
+              <div className="sensor-raw mono">
+                raw {q?.raw ?? "-"} / age {q?.age_ms == null ? "-" : `${q.age_ms} ms`}
+              </div>
+              <MiniSpark points={history} sensor={key} />
+              <div className="sensor-delta mono">
+                {delta == null ? "no baseline" : `${delta > 0 ? "+" : ""}${delta.toFixed(0)} mV from baseline`}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      <p className="footnote" style={{ marginTop: -4 }}>
+        MQ-135 on S6 is an additional monitoring channel. The SVM trains on the four core
+        sensors only; MQ-135 readings are stored, not classified.
+      </p>
+
       <div className="chart-panel">
         <div className="chart-toolbar">
           <div className="seg" role="group" aria-label="Chart scale">
@@ -156,43 +180,6 @@ export function Live({ deviceId }: { deviceId: string }) {
           </span>
         </div>
       </div>
-
-      <div className="strip">
-        <div className="strip-row strip-head">
-          <span>Sensor</span><span>Reading</span>
-          <span className="strip-cell raw">Raw</span>
-          <span className="strip-cell status-cell">Quality</span>
-          <span className="strip-cell age">Sample age</span>
-          <span className="strip-cell source">Source</span>
-        </div>
-        {SENSORS.map((s) => {
-          const q = data.quality[s.key];
-          const v = data.readings[s.key];
-          const tone = statusTone(q?.status);
-          const label = STATUS_TEXT[q?.status ?? "unverified"] ?? q?.status;
-          return (
-            <div className="strip-row" key={s.key}>
-              <span className="strip-name">
-                {s.label}<small>{s.key === "mq135_mv" ? "monitoring only" : "core input"}</small>
-              </span>
-              <span className={`strip-value tone-${tone}`}>
-                {v == null ? "n/a" : Math.round(v)}<span className="u">mV</span>
-              </span>
-              <span className="strip-cell raw">{q?.raw ?? "-"}</span>
-              <span className={`strip-cell status-cell`}>
-                <span className={`status status-${q?.status ?? "unverified"}`}>{label}</span>
-              </span>
-              <span className="strip-cell age">{q?.age_ms == null ? "-" : `${q.age_ms} ms`}</span>
-              <span className="strip-cell source">{synthetic ? "synthetic" : "physical"}</span>
-            </div>
-          );
-        })}
-      </div>
-
-      <p className="footnote" style={{ marginTop: -4 }}>
-        MQ-135 on S6 is an additional monitoring channel. The SVM trains on the four core
-        sensors only; MQ-135 readings are stored, not classified.
-      </p>
 
       <div className="decision-grid">
         <Card title="Decision">

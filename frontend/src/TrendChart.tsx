@@ -191,3 +191,27 @@ export function SensorChart({ points, hidden, mode, windowS, height = 300 }: {
     </div>
   );
 }
+
+/** Compact per-sensor trace for a detail card. It draws only the last
+ * contiguous run, and says so instead of drawing a flat line when there is
+ * nothing recent to show. */
+export function MiniSpark({ points, sensor, height = 34 }: {
+  points: Point[]; sensor: SensorKey; height?: number;
+}) {
+  const runs = segments(points, sensor);
+  const run = runs[runs.length - 1] ?? [];
+  if (run.length < 2) return <div className="spark-empty">collecting</div>;
+  const values = run.map((p) => p.v);
+  const lo = Math.min(...values), hi = Math.max(...values);
+  const span = Math.max(hi - lo, 1);
+  const w = 120;
+  const line = values
+    .map((v, i) => `${(i / (values.length - 1)) * w},${height - ((v - lo) / span) * (height - 4) - 2}`)
+    .join(" ");
+  return (
+    <svg className="spark" viewBox={`0 0 ${w} ${height}`} preserveAspectRatio="none"
+         role="img" aria-label={`${run.length} recent samples, ${Math.round(lo)} to ${Math.round(hi)} millivolts`}>
+      <polyline className="spark-line" points={line} />
+    </svg>
+  );
+}

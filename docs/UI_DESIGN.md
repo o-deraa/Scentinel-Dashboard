@@ -114,8 +114,12 @@ Order follows the operator's question, not the data model:
 
 ### Live Monitoring (`Live.tsx`)
 
-One instrument workspace, not a card grid.
+Readings first, trend second. The five channels are instrument readouts at the top
+of the screen, the trend is the wide panel under them.
 
+- Per-sensor cards: name with socket label from `/config`, current millivolts,
+  acquisition quality as text, raw ADC code and age, a sparkline of the recent
+  run, and the shift from the baseline when one exists.
 - Chart panel: window selector (60 s, 5 min, 15 min, session), scale selector
   (absolute mV, change from baseline), per-series legend toggles, real axes with
   timestamps and millivolt gridlines, a hover crosshair with a readout, a dot at
@@ -199,3 +203,100 @@ C:\Users\dewan\AppData\Local\Temp\scentinel\ui-shots-v2\
   interaction were exercised, not a real sign-in.
 - Polling stays inside the authenticated 60/min budget with one tab: shell fleet
   15 s, Overview 12 s / 15 s / 20 s / 6 s, Live 3 s, Channels 4 s.
+
+## Data Collection workspace (Phase A extension)
+
+Recording used to be a form plus a table, and an operator had to open Live
+Monitoring in another tab to see the sensors. The page is now a recording console
+that shows the same telemetry it records.
+
+Order on the page:
+
+1. Recording band. Active: a neutral panel with a static red dot, session id,
+   label and phase, elapsed time, persisted sample count, browser-observed count,
+   sampled interval, valid channels, latest sample time and a stop control. Idle:
+   the label, phase, operator and notes form, unchanged, with a start control.
+2. The five sensor cards, identical treatment to Live Monitoring, so readings are
+   visible whether or not a session runs.
+3. Experiment chart. While recording it draws only samples received after the
+   session started; while idle it draws the plain browser buffer and says nothing
+   is stored. Same component as Live Monitoring.
+4. Recent samples, only while recording: last 12 rows with time, sequence, the
+   five channels and the worst quality status in that sample.
+5. Last session summary after a stop: backend sample count, duration, label,
+   phase, operator, profile and the authenticated CSV download.
+6. Session history, unchanged and read-only.
+
+Two counters are shown on purpose. `persisted samples` is the backend count for
+the session (`GET /collection/sessions`). `observed here` is the number of frames
+this browser received after the session started. They can differ, and the panel
+says why instead of hiding it.
+
+Recording state is not stored in the browser. It is derived from the open session
+in the session list, so a refresh or a navigation lands back in the same recording
+state. The open screen is also remembered (`localStorage`), so a refresh during
+recording returns to Data Collection rather than Overview.
+
+### Sample counter investigation
+
+A physical session reported one recorded sample while the device kept
+transmitting. Reproduced in isolation against the running backend:
+
+- Five frames with the same `boot_id` and `seq` produce exactly one stored sample.
+  Ingest is idempotent on `(boot_id, seq)` by design, and the response marks the
+  rest as `duplicate`.
+- Five frames with increasing `seq` produce five stored samples.
+
+So the most likely cause is the device replaying a frame without advancing `seq`,
+which the backend correctly treats as a duplicate. That is a firmware side
+behaviour, outside the scope of this task, and it is reported rather than worked
+around. The second candidate is a stale counter in the old page: it polled
+`/collection/sessions` every 3 s, and a rate limited or failed poll left the last
+number on screen. The new panel polls the same endpoint every 3 s but shows the
+backend count next to the browser count, so a stale or missed poll is visible
+instead of being the only number.
+
+A frontend defect found during this work: the telemetry buffer was mutated in
+place, so a `useMemo` over it never saw a new array and the session chart and its
+counters froze at the moment the session started. The buffer now returns a new
+array per sample, which fixes both the frozen session chart and any missed
+re-render in the trend views.
+
+Dataset recording and the CSV export already include all five installed sensors
+(`mq2`, `mq5`, `mq7`, `mq8`, `mq135`), verified by reading the exported header.
+MQ-135 stays a monitoring channel; the SVM feature list is unchanged.
+
+### Validation for this extension
+
+- `npx tsc -p tsconfig.json --noEmit`: clean.
+- `npm run build`: success.
+- `npx vitest run`: 21 passed.
+- Playwright: 6 passed against the isolated stack.
+- Idle: five cards visible, no recording panel, 0 px overflow at 1440 and 390.
+- Recording: chart rendered, observed count tracked, interval 296 to 313 ms,
+  valid channels 4/5 (MQ-135 is not sent by the simulator).
+- Refresh during recording: still on Data Collection, recording panel present,
+  session id preserved.
+- Completed: last session card with the backend count and the CSV control.
+- No console or page errors across the runs.
+
+Screenshots:
+
+```
+C:\Users\dewan\AppData\Local\Temp\scentinel\ui-shots-v2\
+  collection-idle-desktop.png  collection-idle-mobile.png
+  collection-recording-desktop.png  collection-recording-mobile.png
+  collection-recording-after-reload-desktop.png
+  collection-recording-after-reload-mobile.png
+  collection-completed-desktop.png  collection-completed-mobile.png
+  live-desktop.png  live-mobile.png
+```
+
+Known limits for this extension:
+
+- The API has no per-sample endpoint for an open session, so the recent samples
+  table is built from frames this browser received. It is labelled that way, and
+  the confirmed list arrives with the dataset export. No backend endpoint was
+  added without approval.
+- The simulator does not emit MQ-135, so that card reads `n/a` and the CSV column
+  is empty for synthetic sessions. The column exists for physical sessions.

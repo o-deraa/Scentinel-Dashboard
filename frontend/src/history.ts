@@ -4,7 +4,13 @@
  * buffer is capped so a long session cannot grow without bound. It resets on
  * reload, which the trend chart states rather than pretending to be history.
  */
-export type Point = { t: number; values: Record<string, number | null>; source: string };
+export type Point = {
+  t: number;
+  values: Record<string, number | null>;
+  source: string;
+  seq?: number;
+  quality?: Record<string, { status?: string }>;
+};
 
 const MAX = 240;
 // Stable identity: useSyncExternalStore re-renders forever if getSnapshot
@@ -16,11 +22,21 @@ const listeners = new Set<() => void>();
 export function pushSample(deviceId: string, payload: {
   readings?: Record<string, number | null>;
   source?: string;
+  seq?: number;
+  quality?: Record<string, { status?: string }>;
 }, t = Date.now()) {
   const list = store.get(deviceId) ?? [];
-  list.push({ t, values: payload.readings ?? {}, source: payload.source ?? "unknown" });
-  if (list.length > MAX) list.splice(0, list.length - MAX);
-  store.set(deviceId, list);
+  const next = list.length >= MAX ? list.slice(1) : list.slice();
+  next.push({
+    t,
+    values: payload.readings ?? {},
+    source: payload.source ?? "unknown",
+    seq: payload.seq,
+    quality: payload.quality,
+  });
+  // A new array on every push: mutating in place would leave useMemo and
+  // useSyncExternalStore consumers on a stale snapshot.
+  store.set(deviceId, next);
   listeners.forEach((fn) => fn());
 }
 
