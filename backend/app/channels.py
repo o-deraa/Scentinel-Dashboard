@@ -39,9 +39,16 @@ def build_channels(profile: dict, sample=None) -> dict:
             continue
         by_slot[(int(addr), int(ch))] = (key, s)
 
-    reserved = [{"socket": s.get("socket"), "sensor": k}
-                for k, s in (profile.get("sensors") or {}).items()
-                if s.get("reserved") and s.get("socket")]
+    # Reserved sockets come from the layout, not only from disabled sensor
+    # entries: S5 has no sensor at all, yet it is still a reservation.
+    layout = profile.get("sockets") or {}
+    reserved = [{"socket": sock, "sensor": None}
+                for sock, key in layout.items()
+                if isinstance(key, str) and key == "reserved"]
+    reserved += [{"socket": s.get("socket"), "sensor": k}
+                 for k, s in (profile.get("sensors") or {}).items()
+                 if s.get("reserved") and s.get("socket")]
+    reserved = [r for r in {r["socket"]: r for r in reserved}.values()]
 
     registers = []
     for dev in profile.get("adc", {}).get("devices", []):

@@ -280,7 +280,7 @@ body { font-size: 14.5px; }
 
 /* sensor cards ---------------------------------------------------------- */
 .sensor-grid {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 12px; margin-bottom: 16px;
 }
 .sensor-card {

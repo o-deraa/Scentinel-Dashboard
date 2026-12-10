@@ -9,6 +9,7 @@ const SENSORS = [
   { key: "mq5", label: "MQ-5", note: "LPG, natural gas" },
   { key: "mq7", label: "MQ-7", note: "carbon monoxide" },
   { key: "mq8", label: "MQ-8", note: "hydrogen" },
+  { key: "mq135", label: "MQ-135", note: "air quality, monitoring only" },
 ];
 
 const STATUS_TEXT: Record<string, string> = {
@@ -101,6 +102,11 @@ export function Live({ deviceId }: { deviceId: string }) {
           );
         })}
       </div>
+
+      <p className="footnote" style={{ marginTop: -6 }}>
+        MQ-135 on S6 is an additional monitoring channel. The SVM still trains on the
+        four core sensors only; its readings are stored, not classified.
+      </p>
 
       <Card title="Sensor trend"
             right={<span className="dim small">browser session, {history.length} samples</span>}>

@@ -3,7 +3,7 @@ import { usePoll } from "./hooks";
 import { Card, Empty, ErrorNote, Pill, SectionHead, Stat } from "./ui";
 
 const SOCKETS = ["S1", "S2", "S3", "S4", "S5", "S6"];
-const MODELS: Record<string, string> = { mq2: "MQ-2", mq5: "MQ-5", mq7: "MQ-7", mq8: "MQ-8" };
+const MODELS: Record<string, string> = { mq2: "MQ-2", mq5: "MQ-5", mq7: "MQ-7", mq8: "MQ-8", mq135: "MQ-135" };
 
 export function Overview({ deviceId }: { deviceId: string }) {
   const devices = usePoll(() => api.devices(), 8000);
@@ -98,7 +98,9 @@ export function Overview({ deviceId }: { deviceId: string }) {
             })}
           </div>
           <p className="footnote">
-            S5 and S6 are reserved for expansion. They are empty by design, not failed sensors.
+            S5 is reserved and empty by design. S6 carries MQ-135 as a monitoring-only
+            channel. Channel assignments follow the EasyEDA board design and are not
+            measured yet.
             Which channel each socket reaches is proposed and still needs a bench measurement.
           </p>
         </Card>

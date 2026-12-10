@@ -76,9 +76,9 @@ def main() -> int:
     # --- channel inspector -------------------------------------------------
     channels = call("GET", "/api/v1/devices/e2e-kayu/channels")
     ok("channel inspector shows 8 registers", channels["register_count"] == 8)
-    ok("channel inspector maps 4 sensors", channels["mapped_count"] == 4)
+    ok("channel inspector maps 5 sensors", channels["mapped_count"] == 5)
     unmapped = [c for c in channels["channels"] if not c["mapped"]]
-    ok("unmapped ADC2 registers are present", len(unmapped) == 4)
+    ok("unmapped ADC2 registers are present", len(unmapped) == 3)
 
     # --- live view without a model ----------------------------------------
     live = call("GET", "/api/v1/devices/e2e-kayu/live")

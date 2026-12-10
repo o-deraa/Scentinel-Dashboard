@@ -42,6 +42,7 @@ def make_payload(seq: int, boot_id: str, device_id: str, source: str,
         "mq5": 260.0 + 18 * math.sin(t / 55),
         "mq7": 120.0 + 10 * math.sin(t / 25),
         "mq8": 205.0 + 14 * math.sin(t / 33),
+        "mq135": 150.0 + 12 * math.sin(t / 47),
     }
     status = {k: "ok" for k in bases}
     if scenario == "rising":
