@@ -37,7 +37,7 @@ def test_health_and_config(client):
     cfg = client.get("/api/v1/config").json()
     assert cfg["actuation_enabled"] is False
     assert cfg["features"] == ["mq2_mv", "mq5_mv", "mq7_mv", "mq8_mv"]
-    assert cfg["sensor_map"]["mq7"]["source"] == "proposed"
+    assert cfg["sensor_map"]["mq7"]["source"] == "reference_derived"
 
 
 def test_ingest_accepts_and_is_idempotent(client, headers):
@@ -65,7 +65,7 @@ def test_status_and_channels(client, headers):
     assert st["state"] == "live" and st["prediction"]["status"] == "no_model"
 
     ch = client.get("/api/v1/devices/dev-a/channels").json()
-    assert ch["register_count"] == 8 and ch["mapped_count"] == 4
+    assert ch["register_count"] == 8 and ch["mapped_count"] == 5
     mq2 = next(c for c in ch["channels"] if c["sensor"] == "mq2")
     assert mq2["mv"] == 400 and mq2["raw"] == 100
 
@@ -79,9 +79,10 @@ def test_unknown_device_is_404(client):
 def test_profile_inspect_and_export(client):
     ins = client.get("/api/v1/hardware/profile/inspect").json()
     assert ins["counts"]["reference_derived"] > 0
-    assert any("vdd_mv is null" in w for w in ins["warnings"])
+    assert all("vdd_mv is null" not in w for w in ins["warnings"])
+    assert ins["warnings"], "5 design-derived channels must still warn"
     assert ins["cards"]["registers"] == 8
-    assert ins["cards"]["mapped_sensors"] == 4
+    assert ins["cards"]["mapped_sensors"] == 5
 
     export = client.get("/api/v1/hardware/profile/export")
     assert export.status_code == 200
@@ -251,3 +252,58 @@ def test_websocket_receives_telemetry(client, headers):
     assert msg["type"] == "telemetry"
     assert msg["device_id"] == "ws-1"
     assert msg["sample"]["seq"] == 700
+
+
+# ------------------------------------------------- unpowered physical board --
+SIX = ("mq2", "mq5", "mq7", "mq8", "mq135", "mq138")
+
+
+def unpowered_payload(seq=1, device="bench-01"):
+    """Exactly what the firmware sends when the ADC rail is off: every channel
+    present, every value null, status missing. This is the shape that produced
+    HTTP 422 in the field."""
+    p = copy.deepcopy(EXAMPLE)
+    p.update({"seq": seq, "device_id": device, "source": "physical",
+              "boot_id": f"boot-{device}", "protocol_version": 2})
+    p["readings"] = {f"{k}_mv": None for k in SIX} | {"temperature_c": None,
+                                                      "humidity_rh": None}
+    p["quality"] = {f"{k}_mv": {"status": "missing", "age_ms": None, "raw": None}
+                    for k in SIX if k != "mq138"} | {
+        # disabled socket: the firmware reports it as unverified, never as ok
+        "mq138_mv": {"status": "unverified", "age_ms": None, "raw": None},
+        "temperature_c": {"status": "unverified", "age_ms": None, "raw": None},
+        "humidity_rh": {"status": "unverified", "age_ms": None, "raw": None}}
+    p["adc"]["vdd_mv"] = 5000
+    p["adc"]["raw_channels"] = {
+        "adc1": {"a0": None, "a1": None, "a2": None, "a3": None},
+        "adc2": {"a0": None, "a1": None, "a2": None, "a3": None}}
+    return p
+
+
+def test_ingest_accepts_six_channels_without_adc_power(client, headers):
+    r = post(client, headers, unpowered_payload())
+    assert r.status_code == 200, r.text
+    assert r.json()["accepted"] is True
+
+    ch = client.get("/api/v1/devices/bench-01/channels").json()
+    assert ch["mapped_count"] == 5
+    assert all(c["status"] == "missing" for c in ch["channels"] if c["mapped"])
+
+    live = client.get("/api/v1/devices/bench-01/live").json()
+    assert live["stale"] is False
+    assert live["prediction"]["status"] in ("no_model", "invalid_input")
+
+
+def test_disabled_socket_is_accepted_but_never_ok(client, headers):
+    p = unpowered_payload(seq=2)
+    r = post(client, headers, p)
+    assert r.status_code == 200, r.text
+    assert p["quality"]["mq138_mv"]["status"] == "unverified"
+
+
+def test_unknown_channel_is_still_rejected(client, headers):
+    p = unpowered_payload(seq=3, device="bench-02")
+    p["readings"]["mq9_mv"] = 12.0
+    r = post(client, headers, p)
+    assert r.status_code == 422
+    assert "mq9_mv" in json.dumps(r.json())
