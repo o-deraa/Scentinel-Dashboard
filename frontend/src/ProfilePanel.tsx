@@ -43,7 +43,7 @@ export function ProfilePanel() {
       <div className="grid-2">
         <div className="panel">
           <h3>Evidence levels</h3>
-          <table>
+          <div className="table-wrap"><table>
             <thead><tr><th>Level</th><th>Blocks</th></tr></thead>
             <tbody>
               {Object.entries(data.sources).map(([src, blocks]) => (
@@ -53,7 +53,7 @@ export function ProfilePanel() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
         <div className="panel">
           <h3>Validation</h3>

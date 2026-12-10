@@ -65,7 +65,7 @@ export function Collection({ deviceId }: { deviceId: string }) {
       )}
       {error && <p className="error">{error}</p>}
 
-      <table>
+      <div className="table-wrap"><table>
         <thead><tr><th>#</th><th>Device</th><th>Label</th><th>Phase</th><th>Status</th><th>Samples</th><th>Profile</th></tr></thead>
         <tbody>
           {(data?.sessions ?? []).map((s) => (
@@ -76,7 +76,7 @@ export function Collection({ deviceId }: { deviceId: string }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </section>
   );
 }

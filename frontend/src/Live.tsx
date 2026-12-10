@@ -1,69 +1,135 @@
 import { api } from "./api";
 import { AlarmPanel } from "./AlarmPanel";
 import { usePoll } from "./hooks";
+import { useHistory, Sparkline, TrendChart } from "./TrendChart";
+import { Card, ErrorNote, Pill, SectionHead } from "./ui";
 
-const SENSORS = ["mq2", "mq5", "mq7", "mq8"];
+const SENSORS = [
+  { key: "mq2", label: "MQ-2", note: "combustible gas" },
+  { key: "mq5", label: "MQ-5", note: "LPG, natural gas" },
+  { key: "mq7", label: "MQ-7", note: "carbon monoxide" },
+  { key: "mq8", label: "MQ-8", note: "hydrogen" },
+];
+
+const STATUS_TEXT: Record<string, string> = {
+  ok: "ok",
+  warming_up: "warming up",
+  missing: "no signal",
+  invalid: "invalid signal",
+  saturated: "saturated",
+  flatline: "flatline",
+  unverified: "unverified",
+};
+
+function statusTone(status: string | undefined) {
+  if (status === "ok") return "ok";
+  if (status === "warming_up" || status === "unverified" || status == null) return "warn";
+  return "bad";
+}
 
 export function Live({ deviceId }: { deviceId: string }) {
-  const { data, error } = usePoll(() => api.live(deviceId), 1000, [deviceId]);
+  const { data, error } = usePoll(() => api.live(deviceId), 3000, [deviceId]);
+  const history = useHistory(deviceId);
 
-  if (error) return <p className="error">Live view: {error}</p>;
-  if (!data) return <p>Waiting for telemetry...</p>;
+  if (error) return <ErrorNote what="Live monitoring" message={error} />;
+  if (!data) {
+    return <p className="loading">waiting for the first sample from {deviceId}</p>;
+  }
+
+  const synthetic = data.source === "synthetic";
+  const sensorValues = (key: string) => history.map((p) => p.values[`${key}_mv`] ?? null);
 
   return (
     <section>
-      <h2>Live detection</h2>
-      <p className="sub">
-        {data.device_id} - sample age {data.sample_age_s.toFixed(1)} s
-        {data.stale ? " (STALE)" : ""} - source {data.source}
-        {data.session ? ` - collecting "${data.session.label}" (${data.session.phase})` : ""}
-      </p>
+      <SectionHead
+        title="Live Monitoring"
+        sub={<>
+          {data.device_id} <span className="dim">/</span>{" "}
+          sample {data.sample_age_s.toFixed(1)} s old{" "}
+          <span className="dim">/</span>{" "}
+          {synthetic ? "synthetic source" : "physical source"}
+          {data.session ? <> <span className="dim">/</span> collecting {data.session.label}</> : null}
+        </>}
+        right={
+          <div className="inline">
+            {data.stale
+              ? <Pill tone="warn">stale</Pill>
+              : <Pill tone="ok">fresh</Pill>}
+            <Pill tone={synthetic ? "cyan" : "ok"}>{synthetic ? "simulated" : "hardware"}</Pill>
+            <Pill tone={data.prediction.status === "ready" ? "purple" : "neut"}>
+              {data.prediction.label ?? "no decision"}
+            </Pill>
+          </div>
+        }
+      />
 
-      {data.source === "synthetic" && (
-        <p className="banner" role="note">Synthetic sample. Decisions here are a pipeline test, not a detection.</p>
+      {synthetic && (
+        <p className="banner" role="note">
+          Simulated sample. Values below are generated, not measured by a sensor. Decisions
+          here test the pipeline only.
+        </p>
       )}
-      {data.stale && <p className="banner warn">No fresh samples. Detection is suspended, not "normal".</p>}
+      {data.stale && (
+        <p className="banner warn">
+          No fresh telemetry. Detection is suspended; this is not a safe reading.
+        </p>
+      )}
 
-      <AlarmPanel deviceId={deviceId} alarm={data.alarm} />
+      <div className="sensor-grid">
+        {SENSORS.map(({ key, label, note }) => {
+          const q = data.quality[`${key}_mv`];
+          const v = data.readings[`${key}_mv`];
+          const tone = statusTone(q?.status);
+          return (
+            <article key={key} className={`sensor-card tone-${tone}`}>
+              <header>
+                <span className="sensor-name">{label}</span>
+                <span className={`status status-${q?.status ?? "unverified"}`}>
+                  {STATUS_TEXT[q?.status ?? "unverified"] ?? q?.status}
+                </span>
+              </header>
+              <div className="sensor-value">
+                {v == null ? "n/a" : Math.round(v)}
+                <span className="unit">mV</span>
+              </div>
+              <div className="sensor-sub">{note}</div>
+              <Sparkline values={sensorValues(key)} />
+              <div className="sensor-raw mono">
+                raw {q?.raw ?? "n/a"} <span className="dim">/</span> age {q?.age_ms ?? "n/a"} ms
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      <Card title="Sensor trend"
+            right={<span className="dim small">browser session, {history.length} samples</span>}>
+        <TrendChart points={history} />
+      </Card>
 
       <div className="grid-2">
-        <table>
-          <thead><tr><th>Sensor</th><th>mV</th><th>Raw</th><th>Status</th></tr></thead>
-          <tbody>
-            {SENSORS.map((s) => {
-              const q = data.quality[`${s}_mv`];
-              return (
-                <tr key={s}>
-                  <td>{s}</td>
-                  <td className="mono">{data.readings[`${s}_mv`] ?? "-"}</td>
-                  <td className="mono">{q?.raw ?? "-"}</td>
-                  <td><span className={`status status-${q?.status ?? "unverified"}`}>{q?.status ?? "unverified"}</span></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-
-        <div className="panel">
+        <Card title="Decision">
           <dl className="kv">
             <dt>Model</dt>
-            <dd>{data.active_model ? `${data.active_model.name} (#${data.active_model.id})` : "none active"}</dd>
-            <dt>Prediction (at ingest)</dt>
-            <dd><span className={`status status-${data.prediction.status === "ready" ? "ok" : "unverified"}`}>{data.prediction.status}</span></dd>
-            <dt>Label</dt>
-            <dd>{data.prediction.label ?? "-"}</dd>
-            <dt>Virtual decision</dt>
-            <dd className={data.decision === "ALARM" ? "alarm" : ""}>{data.decision ?? "-"}</dd>
-            <dt>Actuator</dt>
-            <dd className="dim">disabled (no command sent)</dd>
+            <dd>{data.active_model ? `#${data.active_model.id} ${data.active_model.name}` : "none active"}</dd>
+            <dt>Prediction</dt>
+            <dd>{data.prediction.status === "ready"
+              ? <Pill tone="purple">{data.prediction.label}</Pill>
+              : <Pill tone="warn">{data.prediction.status}</Pill>}</dd>
+            <dt>Verdict</dt>
+            <dd>{data.decision === "ALARM"
+              ? <Pill tone="bad">alarm class</Pill>
+              : data.decision === "QUIET" ? <Pill tone="ok">quiet class</Pill>
+              : <Pill tone="neut">no verdict</Pill>}</dd>
+            <dt>Actuation</dt><dd className="dim">disabled</dd>
           </dl>
-          {!data.active_model && (
-            <p className="banner warn">
-              No model is active right now. New samples will report "no_model", never
-              NORMAL; the prediction shown above was recorded when a model was active.
-            </p>
-          )}
-        </div>
+          <p className="footnote">
+            A quiet verdict means the model classified this sample as a quiet class. It is
+            not a certified statement about air quality or fire risk.
+          </p>
+        </Card>
+
+        <div><AlarmPanel deviceId={deviceId} alarm={data.alarm} /></div>
       </div>
     </section>
   );

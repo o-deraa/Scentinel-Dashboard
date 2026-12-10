@@ -23,7 +23,7 @@ export function Datasets({ selected, onToggle }: {
         acknowledge that this is a pipeline test.
       </p>
 
-      <table>
+      <div className="table-wrap"><table>
         <thead><tr>
           <th>Train</th><th>#</th><th>Label</th><th>Phase</th><th>Status</th>
           <th>Samples</th><th>Sources</th><th>Profile</th><th>Hash</th><th>Excluded</th><th>CSV</th>
@@ -47,7 +47,7 @@ export function Datasets({ selected, onToggle }: {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </section>
   );
 }

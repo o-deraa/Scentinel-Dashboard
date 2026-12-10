@@ -28,7 +28,7 @@ function ChannelRow({ reg }: { reg: ChannelRegister }) {
 }
 
 export function ChannelInspector({ deviceId }: { deviceId: string }) {
-  const { data, error } = usePoll(() => api.channels(deviceId), 2000, [deviceId]);
+  const { data, error } = usePoll(() => api.channels(deviceId), 4000, [deviceId]);
 
   if (error) return <p className="error">Channel inspector: {error}</p>;
   if (!data) return <p>Loading channels...</p>;
@@ -68,13 +68,13 @@ export function ChannelInspector({ deviceId }: { deviceId: string }) {
       {[...groups.entries()].map(([adc, rows]) => (
         <div key={adc} className="adc-block">
           <h3>{adc} <span className="mono">({rows[0]?.address_hex})</span></h3>
-          <table>
+          <div className="table-wrap"><table>
             <thead><tr>
               <th>ADC</th><th>Addr</th><th>Ch</th><th>Sensor (socket)</th><th>Source</th>
               <th>Raw</th><th>mV</th><th>Status</th><th>Age</th>
             </tr></thead>
             <tbody>{rows.map((r) => <ChannelRow key={`${r.adc}-${r.channel}`} reg={r} />)}</tbody>
-          </table>
+          </table></div>
         </div>
       ))}
       {data.reserved_sockets && data.reserved_sockets.length > 0 && (

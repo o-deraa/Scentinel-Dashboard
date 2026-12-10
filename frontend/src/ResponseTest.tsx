@@ -60,7 +60,7 @@ export function ResponseTest({ deviceId }: { deviceId: string }) {
               ? { low: data.analysis.band_low_mv, high: data.analysis.band_high_mv } : undefined} />
 
           <div className="grid-2">
-            <table>
+            <div className="table-wrap"><table>
               <thead><tr><th>Stat</th><th>Baseline</th><th>Exposure</th></tr></thead>
               <tbody>
                 <tr><td>n</td><td>{data.analysis.baseline.n}</td><td>{data.analysis.exposure?.n ?? "-"}</td></tr>
@@ -69,7 +69,7 @@ export function ResponseTest({ deviceId }: { deviceId: string }) {
                 <tr><td>mean</td><td>{data.analysis.baseline.mean ?? "-"}</td><td>{data.analysis.exposure?.mean ?? "-"}</td></tr>
                 <tr><td>std</td><td>{data.analysis.baseline.std ?? "-"}</td><td>{data.analysis.exposure?.std ?? "-"}</td></tr>
               </tbody>
-            </table>
+            </table></div>
             <div className="panel">
               <dl className="kv">
                 <dt>Detail</dt><dd>{data.analysis.detail}</dd>

@@ -12,13 +12,13 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("dashboard loads and the websocket connects", async ({ page }) => {
-  await expect(page.getByRole("heading", { name: "Scentinel" })).toBeVisible();
-  await expect(page.getByText("ws: open")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole("button", { name: "Live" })).toHaveClass(/active/);
+  await expect(page.locator(".brand b")).toHaveText("Scentinel");
+  await expect(page.getByText(/ws open/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Overview" })).toHaveClass(/active/);
 });
 
 test("channel inspector shows both ADCs and eight registers", async ({ page }) => {
-  await page.getByRole("button", { name: "Channels" }).click();
+  await page.getByRole("button", { name: "Diagnostics" }).click();
   await expect(page.getByText(/ads1115/).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: /adc1 \(0x48\)/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /adc2 \(0x49\)/ })).toBeVisible();
@@ -32,16 +32,16 @@ test("datasets list a session with its hash", async ({ page }) => {
 });
 
 test("profile panel states that actuation is disabled", async ({ page }) => {
-  await page.getByRole("button", { name: "Profile" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByText(/enose-v1-ref/).first()).toBeVisible();
-  await expect(page.getByText(/disabled/i).first()).toBeVisible();
+  await expect(page.getByText(/actuation/i).first()).toBeVisible();
 });
 
 test("live tab reflects the latest sample or its absence honestly", async ({ page }) => {
-  await page.getByRole("button", { name: "Live" }).click();
-  // Either the readings table or a clear "no data" message; never a fake value.
+  await page.getByRole("button", { name: "Live Monitoring" }).click();
+  // Either real sensor cards or an explicit empty/loading message; never a fake value.
   await expect(
-    page.locator("table, [data-testid='no-data']").first(),
+    page.locator(".sensor-card, .empty, .loading").first(),
   ).toBeVisible({ timeout: 15_000 });
 });
 

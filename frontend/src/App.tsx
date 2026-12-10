@@ -4,22 +4,55 @@ import { ChannelInspector } from "./ChannelInspector";
 import { Collection } from "./Collection";
 import { Datasets, useDatasetSelection } from "./Datasets";
 import { Live } from "./Live";
-import { Models } from "./Models";
-import { ProfilePanel } from "./ProfilePanel";
+import { Training, Registry } from "./Models";
+import { Settings } from "./Settings";
+import { Overview } from "./Overview";
+import { AlarmEvents } from "./AlarmEvents";
 import { ResponseTest } from "./ResponseTest";
 import { Login } from "./Login";
 import { useAuth } from "./auth";
+import { pushSample } from "./history";
 
-const TABS = ["Live", "Channels", "Response", "Collect", "Datasets", "Models", "Profile"] as const;
-type Tab = (typeof TABS)[number];
+type View =
+  | "overview" | "live" | "diagnostics" | "testing" | "collection"
+  | "datasets" | "training" | "registry" | "alarm" | "settings";
+
+const NAV: { group: string; items: { id: View; label: string; glyph: string }[] }[] = [
+  {
+    group: "Monitor",
+    items: [
+      { id: "overview", label: "Overview", glyph: "◈" },
+      { id: "live", label: "Live Monitoring", glyph: "▤" },
+      { id: "diagnostics", label: "Diagnostics", glyph: "⌁" },
+      { id: "testing", label: "Sensor Testing", glyph: "◉" },
+    ],
+  },
+  {
+    group: "Research",
+    items: [
+      { id: "collection", label: "Data Collection", glyph: "⊕" },
+      { id: "datasets", label: "Datasets", glyph: "▦" },
+      { id: "training", label: "SVM Training", glyph: "△" },
+      { id: "registry", label: "Model Registry", glyph: "◫" },
+    ],
+  },
+  {
+    group: "System",
+    items: [
+      { id: "alarm", label: "Alarm & Events", glyph: "!" },
+      { id: "settings", label: "Settings", glyph: "⚙" },
+    ],
+  },
+];
 
 export function App() {
   const auth = useAuth();
   const [deviceId, setDeviceId] = useState("scentinel-sim");
-  const [tab, setTab] = useState<Tab>("Live");
+  const [view, setView] = useState<View>("overview");
   const [wsState, setWsState] = useState("closed");
   const [lastEvent, setLastEvent] = useState<string>("");
   const [backend, setBackend] = useState<"unknown" | "ok" | "down">("unknown");
+  const [navOpen, setNavOpen] = useState(false);
   const { selected, toggle, clear } = useDatasetSelection();
 
   const gated = auth.configured && !auth.session;
@@ -43,8 +76,6 @@ export function App() {
       ws = new WebSocket(wsUrl());
       ws.onopen = () => {
         setWsState("open");
-        // Hybrid backend expects the token in the first frame: query strings
-        // end up in access logs, so it never goes in the URL.
         const token = authToken();
         if (token) ws?.send(JSON.stringify({ token }));
       };
@@ -57,6 +88,7 @@ export function App() {
         try {
           const msg = JSON.parse(ev.data);
           if (msg.type === "telemetry") {
+            pushSample(msg.device_id, msg.sample ?? {});
             setLastEvent(`${msg.device_id} seq ${msg.sample.seq} @ ${new Date().toLocaleTimeString()}`);
           }
         } catch { /* ignore malformed frame */ }
@@ -70,8 +102,10 @@ export function App() {
     };
   }, [gated]);
 
+  const go = (id: View) => { setView(id); setNavOpen(false); };
+
   if (!ready) {
-    return <main className="centered"><p className="dim">Restoring session...</p></main>;
+    return <main className="centered"><p className="loading">restoring session</p></main>;
   }
   if (gated) return <Login />;
   if (backend === "down") {
@@ -82,62 +116,86 @@ export function App() {
         <p className="dim small">
           The dashboard cannot read telemetry or authenticate actions without the API.
         </p>
-        <button onClick={() => window.location.reload()}>Retry</button>
+        <button className="primary" onClick={() => window.location.reload()}>Retry</button>
       </main>
     );
   }
 
   return (
-    <main>
-      <header className="topbar">
-        <div>
-          <h1>Scentinel</h1>
-          <p className="sub">
-            Electronic nose bring-up and research console. Detection needs an active,
-            compatible SVM model; actuator output is disabled.
-          </p>
-        </div>
-        <div className="who">
-          <span className="dim small">{auth.configured ? auth.email : "local dev"}</span>
-          {auth.configured && (
-            <button className="link" onClick={() => void auth.signOut()}>Sign out</button>
-          )}
-        </div>
+    <div className={`shell${navOpen ? " nav-open" : ""}`}>
+      <header className="mobile-bar">
+        <button className="nav-toggle" aria-expanded={navOpen} aria-label="Toggle navigation"
+                onClick={() => setNavOpen((v) => !v)}>
+          {navOpen ? "close" : "menu"}
+        </button>
+        <span className="brand-mini">Scentinel</span>
+        <span className={`status ${wsState === "open" ? "status-ok" : "status-warning"}`}>
+          ws
+        </span>
       </header>
 
-      {auth.error && <p className="error" role="alert">{auth.error}</p>}
+      <aside className="sidebar">
+        <div className="brand"><b>Scentinel</b><span>v0.5</span></div>
+        <div className="brand-sub">electronic nose console</div>
 
-      <div className="row">
-        <label>Device
-          <input value={deviceId} onChange={(e) => setDeviceId(e.target.value)} />
-        </label>
-        <span className={`status ${wsState === "open" ? "status-ok" : "status-unverified"}`}>
-          ws: {wsState}
-        </span>
-        <span className="dim small">{lastEvent}</span>
-      </div>
-
-      <nav className="tabs">
-        {TABS.map((t) => (
-          <button key={t} className={tab === t ? "tab active" : "tab"} onClick={() => setTab(t)}>
-            {t}
-          </button>
+        {NAV.map(({ group, items }) => (
+          <div key={group} className="nav-group">
+            <div className="nav-label">{group}</div>
+            {items.map((item) => (
+              <button key={item.id}
+                      className={`nav-item${view === item.id ? " active" : ""}`}
+                      onClick={() => go(item.id)}>
+                <span className="nav-glyph">{item.glyph}</span>{item.label}
+              </button>
+            ))}
+          </div>
         ))}
-      </nav>
 
-      {tab === "Live" && <Live deviceId={deviceId} />}
-      {tab === "Channels" && <ChannelInspector deviceId={deviceId} />}
-      {tab === "Response" && <ResponseTest deviceId={deviceId} />}
-      {tab === "Collect" && <Collection deviceId={deviceId} />}
-      {tab === "Datasets" && <Datasets selected={selected} onToggle={toggle} />}
-      {tab === "Models" && <Models selectedSessions={selected} onTrained={clear} />}
-      {tab === "Profile" && <ProfilePanel />}
+        <div className="side-foot">
+          <span className={`status ${wsState === "open" ? "status-ok" : "status-warning"}`}>
+            ws {wsState}
+          </span>
+          <div className="dim small" style={{ marginTop: 8 }}>
+            {auth.configured ? auth.email : "local dev"}
+          </div>
+          {auth.configured && (
+            <button className="link" style={{ marginTop: 4 }}
+                    onClick={() => void auth.signOut()}>Sign out</button>
+          )}
+        </div>
+      </aside>
 
-      <footer className="footnote">
-        {auth.configured
-          ? "Authenticated via Supabase. Ingest stays device-key only; actuation is disabled."
-          : "Local dev mode. Device key authentication for ingest; no internet exposure."}
-      </footer>
-    </main>
+      <main className="content">
+        <div className="topline">
+          <div className="device-picker">
+            <label htmlFor="device">device</label>
+            <input id="device" value={deviceId}
+                   onChange={(e) => setDeviceId(e.target.value)} />
+          </div>
+          <div className="who">
+            <span className="dim small">{lastEvent}</span>
+            {!auth.configured && <span className="pill pill-warn">dev auth</span>}
+          </div>
+        </div>
+
+        {auth.error && <p className="banner bad" role="alert">{auth.error}</p>}
+
+        {view === "overview" && <Overview deviceId={deviceId} />}
+        {view === "live" && <Live deviceId={deviceId} />}
+        {view === "diagnostics" && <ChannelInspector deviceId={deviceId} />}
+        {view === "testing" && <ResponseTest deviceId={deviceId} />}
+        {view === "collection" && <Collection deviceId={deviceId} />}
+        {view === "datasets" && <Datasets selected={selected} onToggle={toggle} />}
+        {view === "training" && <Training selectedSessions={selected} onTrained={clear} />}
+        {view === "registry" && <Registry />}
+        {view === "alarm" && <AlarmEvents deviceId={deviceId} />}
+        {view === "settings" && <Settings />}
+
+        <footer className="footnote">
+          Ingest is device-key only; browser actions need a session. Physical actuation is
+          disabled in every environment.
+        </footer>
+      </main>
+    </div>
   );
 }
