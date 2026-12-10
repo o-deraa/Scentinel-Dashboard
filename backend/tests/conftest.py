@@ -11,7 +11,12 @@ os.environ["SCENTINEL_DATA_DIR"] = _tmp
 os.environ["SCENTINEL_DB"] = f"sqlite:///{Path(_tmp, 'test.db').as_posix()}"
 os.environ["SCENTINEL_MODELS_DIR"] = str(Path(_tmp, "models"))
 os.environ.setdefault("SCENTINEL_DEVICE_KEY", "test-key")
-os.environ.setdefault("SCENTINEL_PROFILE", str(BACKEND.parent / "hardware.profile.example.json"))
+# Import tests write the profile back; point them at a temp copy so the
+# repository file is never mutated by a test run.
+_src_profile = BACKEND.parent / "hardware.profile.example.json"
+_tmp_profile = Path(_tmp, "hardware.profile.json")
+_tmp_profile.write_bytes(_src_profile.read_bytes())
+os.environ["SCENTINEL_PROFILE"] = str(_tmp_profile)
 
 import pytest  # noqa: E402
 
