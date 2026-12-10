@@ -1,0 +1,97 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ChannelInspector } from "./ChannelInspector";
+import type { ChannelInspectorData } from "./types";
+
+function fixture(overrides: Partial<ChannelInspectorData> = {}): ChannelInspectorData {
+  const channels = [
+    ["adc1", 0x48, "a0", 0, "mq2", "reference_derived", 6638, 1245, "ok"],
+    ["adc1", 0x48, "a1", 1, "mq7", "proposed", 2267, 425, "ok"],
+    ["adc1", 0x48, "a2", 2, "mq8", "reference_derived", 2912, 546, "ok"],
+    ["adc1", 0x48, "a3", 3, "mq5", "reference_derived", 4597, 862, "ok"],
+    ["adc2", 0x49, "a0", 0, null, "unconfigured", 0, null, "unverified"],
+    ["adc2", 0x49, "a1", 1, null, "unconfigured", 0, null, "unverified"],
+    ["adc2", 0x49, "a2", 2, null, "unconfigured", 42, null, "unverified"],
+    ["adc2", 0x49, "a3", 3, null, "unconfigured", 0, null, "unverified"],
+  ].map(([adc, address, channel, channel_index, sensor, sensor_source, raw, mv, status]) => ({
+    adc: adc as string,
+    address: address as number,
+    address_hex: `0x${(address as number).toString(16).toUpperCase()}`,
+    channel: channel as string,
+    channel_index: channel_index as number,
+    sensor: sensor as string | null,
+    sensor_source: sensor_source as ChannelInspectorData["channels"][number]["sensor_source"],
+    mapped: sensor !== null,
+    raw: raw as number | null,
+    mv: mv as number | null,
+    status: status as ChannelInspectorData["channels"][number]["status"],
+    age_ms: 0,
+    sample_age_s: 0.1,
+    stale: false,
+  }));
+
+  return {
+    device_id: "scentinel-sim",
+    profile_id: "enose-v1-ref",
+    verified: false,
+    adc: {
+      model: "ads1115", gain: "twothirds", fsr_mv: 6144, data_rate_sps: 860,
+      averaging: 4, vdd_mv: null, source: "reference_derived",
+    },
+    devices: [
+      { name: "adc1", address: 72, source: "reference_derived" },
+      { name: "adc2", address: 73, source: "reference_derived" },
+    ],
+    mapped_count: 4,
+    register_count: 8,
+    sample: { source: "synthetic", received_at: "2026-12-09T00:00:00Z", boot_id: "b1", seq: 3, stale: false },
+    channels,
+    ...overrides,
+  };
+}
+
+describe("ChannelInspector", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("renders all eight registers across both ADC addresses", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(fixture()), { status: 200 })));
+    render(<ChannelInspector deviceId="scentinel-sim" />);
+
+    await waitFor(() => expect(screen.getByText("Channel Inspector")).toBeInTheDocument());
+    expect(screen.getByText("4 mapped of 8")).toBeInTheDocument();
+    expect(screen.getByTestId("channel-adc1-a0")).toBeInTheDocument();
+    expect(screen.getByTestId("channel-adc2-a3")).toBeInTheDocument();
+    // printed once per register row and once in the block header
+    expect(screen.getAllByText("0x48").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("0x49").length).toBeGreaterThan(0);
+  });
+
+  it("labels the proposed mapping and the synthetic source", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(fixture()), { status: 200 })));
+    render(<ChannelInspector deviceId="scentinel-sim" />);
+
+    await waitFor(() => expect(screen.getByText("proposed")).toBeInTheDocument());
+    expect(screen.getByRole("note")).toHaveTextContent(/Synthetic data/i);
+    expect(screen.getByText(/input limit unknown/i)).toBeInTheDocument();
+  });
+
+  it("shows unmapped channels as unmapped, not as failures", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(fixture()), { status: 200 })));
+    render(<ChannelInspector deviceId="scentinel-sim" />);
+
+    await waitFor(() => expect(screen.getByTestId("channel-adc2-a0")).toBeInTheDocument());
+    const row = screen.getByTestId("channel-adc2-a0");
+    expect(row).toHaveClass("unmapped");
+    expect(row.textContent).toContain("unmapped");
+    expect(row.textContent).toContain("unverified");
+  });
+
+  it("surfaces a request failure instead of an empty table", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 })));
+    render(<ChannelInspector deviceId="missing-device" />);
+
+    await waitFor(() => expect(screen.getByText(/Channel inspector: HTTP 404/i)).toBeInTheDocument());
+  });
+});
