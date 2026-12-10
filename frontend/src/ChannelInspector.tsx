@@ -15,7 +15,9 @@ function ChannelRow({ reg }: { reg: ChannelRegister }) {
       <td>{reg.adc}</td>
       <td className="mono">{reg.address_hex}</td>
       <td className="mono">{reg.channel.toUpperCase()}</td>
-      <td>{reg.sensor ?? <span className="dim">unmapped</span>}</td>
+      <td>{reg.sensor ?? <span className="dim">unmapped</span>}
+        {reg.socket && <span className="dim small"> ({reg.socket})</span>}
+      </td>
       <td><span className={`src src-${reg.sensor_source}`}>{SOURCE_LABEL[reg.sensor_source] ?? reg.sensor_source}</span></td>
       <td className="mono">{reg.raw ?? "-"}</td>
       <td className="mono">{reg.mv === null ? "-" : reg.mv.toFixed(0)}</td>
@@ -68,13 +70,20 @@ export function ChannelInspector({ deviceId }: { deviceId: string }) {
           <h3>{adc} <span className="mono">({rows[0]?.address_hex})</span></h3>
           <table>
             <thead><tr>
-              <th>ADC</th><th>Addr</th><th>Ch</th><th>Sensor</th><th>Source</th>
+              <th>ADC</th><th>Addr</th><th>Ch</th><th>Sensor (socket)</th><th>Source</th>
               <th>Raw</th><th>mV</th><th>Status</th><th>Age</th>
             </tr></thead>
             <tbody>{rows.map((r) => <ChannelRow key={`${r.adc}-${r.channel}`} reg={r} />)}</tbody>
           </table>
         </div>
       ))}
+      {data.reserved_sockets && data.reserved_sockets.length > 0 && (
+        <p className="dim small">
+          Reserved, unpopulated sockets:{" "}
+          {data.reserved_sockets.map((r) => r.socket).join(", ")}. Empty by design,
+          not missing sensors.
+        </p>
+      )}
       <p className="footnote">
         Millivolts come from the configured gain, not from a measured supply.
         No ppm conversion exists in this pipeline.

@@ -281,8 +281,12 @@ def runtime_config() -> dict:
     return {"profile_id": profile.get("profile_id"),
             "profile_verified": profile.get("verified"),
             "features": FEATURES,
+            "sockets": profile.get("sockets"),
             "sensor_map": {k: {"adc_address": v.get("adc_address"),
                                "adc_channel": v.get("adc_channel"),
+                               "socket": v.get("socket"),
+                               "socket_source": v.get("socket_source"),
+                               "reserved": v.get("reserved", False),
                                "source": v.get("source")}
                            for k, v in (profile.get("sensors") or {}).items()},
             "actuation_enabled": False, "stale_after_s": STALE_AFTER_S,

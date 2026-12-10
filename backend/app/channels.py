@@ -39,6 +39,10 @@ def build_channels(profile: dict, sample=None) -> dict:
             continue
         by_slot[(int(addr), int(ch))] = (key, s)
 
+    reserved = [{"socket": s.get("socket"), "sensor": k}
+                for k, s in (profile.get("sensors") or {}).items()
+                if s.get("reserved") and s.get("socket")]
+
     registers = []
     for dev in profile.get("adc", {}).get("devices", []):
         address = int(dev["address"])
@@ -53,6 +57,8 @@ def build_channels(profile: dict, sample=None) -> dict:
                 "address_hex": f"0x{address:02X}",
                 "channel": ch_name, "channel_index": idx,
                 "sensor": sensor_key,
+                "socket": (sensor[1].get("socket") if sensor else None),
+                "socket_source": (sensor[1].get("socket_source") if sensor else None),
                 "sensor_source": sensor[1].get("source") if sensor else "unconfigured",
                 "mapped": sensor_key is not None,
                 "raw": dev_raw.get(ch_name),
@@ -85,4 +91,6 @@ def build_channels(profile: dict, sample=None) -> dict:
             "stale": (age or 0) > STALE_AFTER_S,
         },
         "channels": registers,
+        "sockets": profile.get("sockets"),
+        "reserved_sockets": reserved,
     }

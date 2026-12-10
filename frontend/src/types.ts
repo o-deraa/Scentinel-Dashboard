@@ -4,6 +4,7 @@ export type Source = "physically_verified" | "reference_derived" | "proposed" | 
 export interface ChannelRegister {
   adc: string; address: number; address_hex: string; channel: string;
   channel_index: number; sensor: string | null; sensor_source: Source;
+  socket?: string | null; socket_source?: string | null;
   mapped: boolean; raw: number | null; mv: number | null; status: ChannelStatus;
   age_ms: number | null; sample_age_s: number | null; stale: boolean;
 }
@@ -17,6 +18,8 @@ export interface ChannelInspectorData {
   mapped_count: number; register_count: number;
   sample: { source: string; received_at: string; boot_id: string; seq: number; stale: boolean } | null;
   channels: ChannelRegister[];
+  sockets?: Record<string, string>;
+  reserved_sockets?: { socket: string; sensor: string }[];
 }
 
 export interface LiveData {

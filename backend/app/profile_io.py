@@ -46,6 +46,10 @@ def inspect(profile: dict) -> dict:
     proposed = [n for n, s in sources if s == "proposed"]
     if proposed:
         warnings.append(f"proposed mappings present: {', '.join(proposed)}")
+    reserved = [s.get("socket") for s in (profile.get("sensors") or {}).values()
+                if s.get("reserved")]
+    if reserved:
+        warnings.append(f"reserved sockets (unpopulated, not faults): {', '.join(reserved)}")
     if (profile.get("dht11") or {}).get("source") == "unconfigured":
         warnings.append("dht11 is unconfigured: environment features unavailable")
     for name, act in (profile.get("actuators") or {}).items():
@@ -57,6 +61,8 @@ def inspect(profile: dict) -> dict:
         "schema_version": profile.get("schema_version"),
         "verified": bool(profile.get("verified")),
         "sources": {k: sorted(v) for k, v in by_source.items()},
+        "sockets": profile.get("sockets"),
+        "reserved_sockets": reserved,
         "counts": {k: len(v) for k, v in by_source.items()},
         "cards": {"registers": registers, "mapped_sensors": len(mapped),
                   "mapped": mapped},
