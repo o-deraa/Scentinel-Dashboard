@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "name": "experimental-v1",
+  "note": "Provisional experimental policy. NOT a validated fire-safety requirement. Editing this file bumps the version; the previous version is kept next to it.",
+  "class_map": {
+    "normal": "QUIET",
+    "dupa": "QUIET",
+    "incense": "QUIET",
+    "rokok": "QUIET",
+    "cigarette": "QUIET",
+    "kayu": "ALARM",
+    "wood": "ALARM",
+    "kain": "ALARM",
+    "fabric": "ALARM",
+    "kertas": "ALARM",
+    "paper": "ALARM",
+    "daun": "ALARM",
+    "leaves": "ALARM",
+    "plastik": "ALARM",
+    "plastic": "ALARM"
+  },
+  "defaults": {
+    "trigger_consecutive": 3,
+    "recovery_consecutive": 5,
+    "manual_ack": true,
+    "actuation_enabled": false
+  },
+  "unmapped_class": "UNKNOWN",
+  "unavailable_data": "UNKNOWN"
+}

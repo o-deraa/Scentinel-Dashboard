@@ -1,0 +1,32 @@
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+BACKEND = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BACKEND))
+
+_tmp = tempfile.mkdtemp(prefix="scentinel-test-")
+os.environ["SCENTINEL_DATA_DIR"] = _tmp
+os.environ["SCENTINEL_DB"] = f"sqlite:///{Path(_tmp, 'test.db').as_posix()}"
+os.environ["SCENTINEL_MODELS_DIR"] = str(Path(_tmp, "models"))
+os.environ.setdefault("SCENTINEL_DEVICE_KEY", "test-key")
+os.environ.setdefault("SCENTINEL_PROFILE", str(BACKEND.parent / "hardware.profile.example.json"))
+
+import pytest  # noqa: E402
+
+from app.db import Base, engine  # noqa: E402
+from app.main import app  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def client():
+    Base.metadata.create_all(engine)
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.fixture()
+def headers():
+    return {"X-Device-Key": "test-key"}
