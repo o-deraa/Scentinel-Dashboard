@@ -8,12 +8,16 @@ const DEVICE = "e2e-kayu";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Device").fill(DEVICE);
+  // The device selector is filled from /devices, so the seeded device appears
+  // as soon as the fleet list resolves.
+  const picker = page.getByLabel("Device");
+  await expect(picker).toContainText(DEVICE, { timeout: 20_000 });
+  await picker.selectOption(DEVICE);
 });
 
 test("dashboard loads and the websocket connects", async ({ page }) => {
   await expect(page.locator(".brand b")).toHaveText("Scentinel");
-  await expect(page.getByText(/ws open/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".rail .status")).toHaveText(/ws open/, { timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Overview" })).toHaveClass(/active/);
 });
 
@@ -39,10 +43,12 @@ test("profile panel states that actuation is disabled", async ({ page }) => {
 
 test("live tab reflects the latest sample or its absence honestly", async ({ page }) => {
   await page.getByRole("button", { name: "Live Monitoring" }).click();
-  // Either real sensor cards or an explicit empty/loading message; never a fake value.
+  // Either the instrument strip and chart, or an explicit empty/loading message;
+  // never a fabricated reading.
   await expect(
-    page.locator(".sensor-card, .empty, .loading").first(),
+    page.locator(".chart-panel, .strip, .empty, .loading").first(),
   ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("image", { name: /Sensor trend/i }).or(page.locator(".empty"))).toBeVisible();
 });
 
 test("backend down shows an explicit error instead of an empty dashboard", async ({ page }) => {

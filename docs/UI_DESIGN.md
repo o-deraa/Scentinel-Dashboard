@@ -1,121 +1,201 @@
-# UI design system - Scentinel console
+# Scentinel UI design system
 
-## Intent
+## Concept: modern scientific instrument
 
-A research instrument, not an admin template. Dense but calm, monospace where the
-content is technical, sans for prose. Everything on screen is real backend data.
+Scentinel is a bench instrument with a screen, not an admin dashboard that happens
+to show sensors. The interface is built from composition, hairlines, alignment and
+typography rather than a grid of identical bordered cards. Colour is reserved for
+state; structure comes from spacing and weight.
+
+Three rules that drive every screen:
+
+1. One primary element per screen. Overview leads with the detection state, Live
+   Monitoring leads with the sensor trend.
+2. Structure by composition, not by enclosure. Dividers, shared baselines and
+   intentional negative space replace boxes inside boxes.
+3. State is always stated in words. Colour reinforces, never replaces, the label.
+
+## Identity
+
+- Wordmark: `Scentinel`, JetBrains Mono 600.
+- Tagline: `Sense. Analyze. Detect.`
+- Mark: a chip body with a stepped acquisition trace that leaves the body and ends
+  in a filled detection dot. Sensor array, signal, verdict. It is drawn at 32 units
+  so it survives a 16 px favicon; the same geometry is the favicon in `index.html`.
+- `//` still marks page titles only (`h2::before`). The DOM text stays plain, so
+  accessibility and tests read "Diagnostics", not "// Diagnostics". Section
+  headings and cards carry no prefix.
 
 ## Typography
 
-- Headings, section titles, IDs, timestamps, raw values: **JetBrains Mono**
-  (bundled via `@fontsource/jetbrains-mono`, weights 400/600). Fallback chain:
-  JetBrains Mono, IBM Plex Mono, ui-monospace.
-- Body and UI text: **Inter** (`@fontsource/inter`, 400/500/600).
-- Motif: every `h2` renders as `// Title` through a CSS `::before` (content:
-  `"// "`, cyan). The DOM text stays plain, so tests and accessibility keep
-  reading "Diagnostics", not "// Diagnostics".
+Locally bundled, latin subsets only.
 
-## Color system
+| Role | Family | Size |
+|---|---|---|
+| Wordmark | JetBrains Mono 600 | 17 px (26 px in the login art column) |
+| Page title (`h2`) | JetBrains Mono 600 | clamp 24 to 32 px |
+| Section heading (`h3`) | JetBrains Mono 600 | 16 px |
+| Sensor reading (hero) | JetBrains Mono 600 | clamp 40 to 56 px |
+| Reading row | JetBrains Mono 600 | 22 px |
+| Technical values, IDs, timestamps | JetBrains Mono | 10.5 to 13.5 px |
+| Body, navigation, buttons, labels | Inter | 15 px body, 14 px nav |
 
-Dark navy base, semantics fixed:
+Uppercase mono labels are limited to 10.5 px eyebrows and table headers. No wide
+letter spacing on reading text.
+
+## Colour
 
 | Token | Value | Meaning |
 |---|---|---|
-| `--bg` | `#0b1220` | page background |
-| `--panel` | `#111c31` | cards |
-| `--line` | `#1f2f4a` | borders |
-| `--cyan` | `#57d3e6` | live data, active nav, section marks, technical highlight |
-| `--green` | `#58d68d` | ok, healthy, connected, verified |
-| `--amber` | `#e2b93b` | stale, warning, proposed/unconfigured caution |
-| `--red` | `#f06d6d` | alarm, error, disconnected, invalid, saturated |
-| `--purple` | `#a98bf0` | models, training, artifacts |
-| `--text` / `--dim` | `#dbe6f5` / `#8fa2bd` | primary / secondary text |
+| `--canvas` | `#0C0E12` | page background |
+| `--surface` | `#16191F` | cards, panels |
+| `--elevated` | `#1D2128` | active navigation, controls, nested panels |
+| `--border` / `--border-soft` | `#2B3038` / `#23272E` | structure and hairlines |
+| `--text` | `#F1F3F5` | primary text |
+| `--text-2` | `#A1A1AA` | secondary text |
+| `--text-3` | `#8B8B95` | tertiary text, silkscreen, axes |
+| `--cyan` | `#67E8F9` | live data, active navigation, technical information |
+| `--green` | `#4ADE80` | connected, healthy acquisition, verified, quiet class |
+| `--amber` | `#FBBF24` | warning, warming up, stale, unverified, unknown |
+| `--red` | `#F87171` | alarm class, critical failure, invalid signal |
+| `--purple` | `#A78BFA` | models, training, predictions |
 
-No neon glow, no gradients on content, no pure black.
+Semantic rules are unchanged: green never means "air is safe", and a sensor that is
+`ok` at acquisition level says nothing about the environment.
 
-## Layout
+Chart series use identity colours only, never health: MQ-2 cyan, MQ-5 violet,
+MQ-7 fuchsia, MQ-8 sky, MQ-135 light neutral, with solid, dashed and dotted line
+styles so the series are distinguishable without colour.
 
-- Left rail (238 px) with grouped navigation: **Monitor** (Overview, Live
-  Monitoring, Diagnostics, Sensor Testing), **Research** (Data Collection,
-  Datasets, SVM Training, Model Registry), **System** (Alarm & Events, Settings).
-- Content column capped at 1180 px, 26-30 px padding, 16 px card rhythm.
-- Cards: 1 px border, 10 px radius, no shadow.
-- Status pills and evidence tags share one visual language: dot + mono label.
-- Below 980 px the rail collapses to a horizontal strip; tables scroll inside
-  their own container so the page never scrolls sideways.
+Measured contrast on the shipped palette: body and secondary text 7.5:1, footnotes
+5.2:1, eyebrow labels 5.7:1, reading rows 6.9:1 on their surfaces.
 
-## Screens
+## Shell
 
-| Screen | Content | Evidence source |
-|---|---|---|
-| Overview | device count/samples, profile state, active model, socket map S1-S6 | `/devices`, `/config`, `/models` |
-| Live Monitoring | alarm panel, per-sensor mV/raw/status, sparkline, session context | `/devices/{id}/live` + WS |
-| Diagnostics | ADC facts, 8 registers across both ADCs, socket column, reserved note | `/devices/{id}/channels` |
-| Sensor Testing | baseline/live chart, response stats, CSV export | `/response-tests/*` |
-| Data Collection | session start/stop, label + phase, live confirmation | `/collection/sessions` |
-| Datasets | sessions, hash, sources, CSV, exclusion | `/datasets` |
-| SVM Training | session selection, synthetic acknowledgement, training result | `/training/jobs` |
-| Model Registry | artifact list, metrics, activation with compatibility check | `/models` |
-| Alarm & Events | state, streaks, policy classes, event trail | `/alarm/*`, `/events` |
-| Settings | runtime config, session/user, hardware profile import/export | `/config`, `/hardware/profile/*` |
+- Rail 208 px, sticky, `--canvas` with a hairline right edge. Mark plus wordmark,
+  tagline, then three groups: Monitor, Research, System. Icons come from one
+  inline set (`Icon.tsx`, 24 px frame, 1.6 stroke, no dependency).
+- Active navigation: `--elevated` surface, full-strength text, and a 2 px cyan bar
+  on the rail edge. No pills, no glow.
+- Header bar, sticky: device selector (`<select>` filled from `GET /devices`,
+  selection persisted in `localStorage`, unknown ids shown as "(not in fleet list)"),
+  last websocket frame, connection state, dev-auth marker.
+- Rail footer: connection state, account email, sign out.
+- Below 980 px the rail becomes a drawer behind a menu button, with a scrim and
+  `aria-expanded`. Content is capped at 1360 px and padded 28 px (14 px on mobile).
 
-S5/S6 appear as dashed "reserved" tiles and a footnote everywhere sockets are
-shown; they are never counted as missing or failing.
+## Phase A screens
+
+### Login (`Login.tsx`)
+
+Two columns on desktop. Left: mark, wordmark, tagline, a six-socket array feeding
+a signal trace (decorative, `aria-hidden`), and a short statement of what the
+console does. Right: a 360 px form with a labelled email field, a password field
+with a show and hide control, the primary action, an inline error banner and a
+note that accounts are created by the owner. Below 980 px the art column collapses
+to a compact header and the form takes the full width. No public registration, no
+development auth controls.
+
+### Overview (`Overview.tsx`)
+
+Order follows the operator's question, not the data model:
+
+1. Hero: device id, telemetry freshness, source, and the detection state as the
+   largest thing on the screen (QUIET, ALARM, UNKNOWN) with one sentence saying
+   what that state does and does not mean. Right side: sensors ok, devices, model,
+   actuation.
+2. Sensor acquisition: one row per populated socket, value and quality stated in
+   text.
+3. Recent telemetry: the session trend, compact, explicitly browser-session only.
+4. Physical socket array: SVG of the 3x2 PCB, derived from `/config` sockets and
+   sensor map, showing per-socket name, ADC address, channel and millivolts.
+   S5 is dashed and labelled "reserved, empty by design". No invented components.
+5. Devices table, with a Select action that switches the whole console.
+
+### Live Monitoring (`Live.tsx`)
+
+One instrument workspace, not a card grid.
+
+- Chart panel: window selector (60 s, 5 min, 15 min, session), scale selector
+  (absolute mV, change from baseline), per-series legend toggles, real axes with
+  timestamps and millivolt gridlines, a hover crosshair with a readout, a dot at
+  the current value of every series, and gaps where samples are missing.
+- Baseline-relative mode is disabled until a complete sample exists, and the
+  baseline timestamp is printed under the chart. A sensor that never reports does
+  not block the baseline for the others.
+- Reading strip: sensor, millivolts, raw ADC code, quality, sample age, source. On
+  narrow screens raw, age and source collapse; quality stays.
+- Decision and virtual alarm panels, plus a disclosure for ADC, supply, sample
+  and policy facts. Stale telemetry raises a banner that says detection is
+  suspended and that this is not a safe reading.
 
 ## States
 
-- Loading: mono `loading ...` text, never a skeleton pretending to be data.
-- Empty: dashed box with the reason ("No device has sent telemetry").
-- Error: inline red line naming the failed view and the HTTP detail.
-- Offline: full-screen "Backend unreachable" with retry, not an empty dashboard.
-- Stale data: amber banner; detection is suspended, not "normal".
-- Login: same dark base, mono labels, single card, no sign-up link.
+- Loading: mono `loading ...`, never a skeleton pretending to be data.
+- Empty: dashed panel naming the reason.
+- Error: inline red line with the HTTP detail; a missing device shows a named
+  empty state instead of an infinite spinner.
+- Offline: centred "Backend unreachable" screen with the mark and a retry.
+- Stale: amber banner, detection suspended.
+- Synthetic: cyan banner and a `simulated` tag wherever the source is shown.
+- No model: detection state reads UNKNOWN with the reason "No model is active".
 
-## Screenshots
+## Copy
 
-Captured against an isolated local backend (SQLite, dev auth) with seeded
-synthetic data, 1440x900 and 390x844:
+Status names are readable: `no_model` is "No active model", `warming_up` is
+"warming up", `reference_derived` is "reference", mapping evidence reads "channel
+mapping not measured". Internal identifiers stay available in expandable technical
+details. No em dashes and no middle dots in user-facing text, including the
+separators between inline facts.
+
+## Motion
+
+Only feedback: 120 ms hover and focus transitions, nav state changes, loading
+blink, chart crosshair. `prefers-reduced-motion` disables all animation and
+transition. No decorative or continuous motion.
+
+## Validation
+
+Isolated stack used for the review: local backend on port 8020 with a scratch
+SQLite database and dev auth, synthetic simulator only, two Vite dev servers (5180
+dashboard, 5181 login with a placeholder Supabase config). No production data was
+read or written.
+
+- `npx tsc -p tsconfig.json --noEmit`: clean.
+- `npm run build`: success.
+- `npx vitest run`: 21 passed in 5 files (existing 17 plus 4 for chart gaps and
+  baseline rules).
+- Playwright: 6 passed against the isolated stack. The device selector change
+  required the spec to select from the fleet instead of typing an id, and the Live
+  assertion now checks the chart panel and strip.
+- DOM audit: 0 px horizontal overflow on all ten screens at 1440x900 and 390x844;
+  no clipped text nodes; no overlapping text in the socket SVG.
+- Contrast measured in the browser, values above.
+
+Screenshots (synthetic data, 1440x900 and 390x844):
 
 ```
-C:\Users\dewan\Agent\hermes\cache\scratch\scentinel\ui-shots\
-  overview.png  live.png  diagnostics.png  testing.png  collection.png
-  datasets.png  training.png  registry.png  alarm.png  settings.png
-  mobile-overview.png  mobile-live.png
+C:\Users\dewan\AppData\Local\Temp\scentinel\ui-shots-v2\
+  desktop-overview.png  desktop-live.png  desktop-live-tooltip.png
+  desktop-live-baseline.png  desktop-live-legend-off.png
+  desktop-overview-stale.png  desktop-live-stale.png
+  desktop-overview-missing-device.png  desktop-live-missing-device.png
+  desktop-backend-down.png  desktop-login.png
+  desktop-login-password-visible.png
+  mobile-overview.png  mobile-nav.png  mobile-live.png  mobile-login.png
 ```
-
-## Verification
-
-- Playwright audit: 10 views x desktop/mobile, 0 px horizontal overflow, 0 clipped
-  elements, 8 channel rows on Diagnostics, mono headings, Inter body.
-- `npx vitest run`: 13/13. `npm run build`: success. `tsc -p`: clean.
 
 ## Known limits
 
-- Login page was only exercised through the auth unit tests; the live project
-  login was verified earlier at the API level.
-- Charts are sparkline-scale by design; no zoom/pan.
-- Fonts add ~1 MB to the bundle (two families, latin subsets).
-- Mobile keeps dense tables inside scroll containers rather than stacking cards.
-
-## Refinement pass (2026-12)
-
-- Type scale: page headings 28 px, section 16 px, body 14.5 px, sensor values 34 px
-  (28 px on mobile, 24 px page titles under 420 px).
-- Overview rebuilt as a monitoring dashboard: status strip (device, telemetry
-  freshness, source, model, actuation), four stat tiles, sockets in a 3x2 grid
-  matching the PCB, device table.
-- Live Monitoring is the flagship: four sensor cards with mV value, status, raw
-  code and a real per-sensor sparkline, plus a multi-sensor trend chart fed by
-  websocket samples the browser actually received (240 point cap, explicitly not
-  backfilled from the database).
-- Login: "// Scentinel" mark, tagline "Sense. Analyze. Detect.", decorative
-  six-socket SVG (four lit, two dashed), same Supabase flow.
-- Mobile: sticky header with menu toggle and overlay drawer; sensor grid 2-up
-  then 1-up; no wrapped navigation.
-- Wording: QUIET carries "not a safety certificate"; stale samples state
-  "detection is suspended"; simulated data is labelled in the header and banner.
-- Polling relaxed (Live 3 s, Channels 4 s, Overview 5 s, registry 8 s) to stay
-  inside the authenticated 60/min limit with one tab.
-- Fonts trimmed to latin subsets: JetBrains Mono 400/600, Inter 400/500.
-- DOM audit: 0 em dashes, 0 middle dots, 0 px horizontal overflow on all ten
-  screens at 1440x900 and 390x844.
+- No trained model exists in the isolated review stack, so ALARM and QUIET states
+  were exercised only through the code path, not captured live. The UNKNOWN and
+  no-model states are the ones shown.
+- MQ-135 is not sent by the synthetic simulator, so S6 reads "no reading". That is
+  the honest state for this data, not a rendering bug.
+- The chart history is browser-session only; the backend exposes no historical
+  window. This is stated in the UI rather than worked around.
+- Socket channel mapping is still reference derived and is labelled as such.
+- Login was validated against a placeholder Supabase project; only its layout and
+  interaction were exercised, not a real sign-in.
+- Polling stays inside the authenticated 60/min budget with one tab: shell fleet
+  15 s, Overview 12 s / 15 s / 20 s / 6 s, Live 3 s, Channels 4 s.
