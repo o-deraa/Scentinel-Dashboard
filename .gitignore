@@ -41,3 +41,6 @@ coverage.xml
 test-results/
 playwright-report/
 blob-report/
+
+# typescript build cache
+*.tsbuildinfo
