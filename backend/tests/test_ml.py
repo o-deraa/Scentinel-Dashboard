@@ -58,7 +58,7 @@ def test_compatibility_detects_mapping_change():
     assert ok and reason == "ok"
 
     changed = copy.deepcopy(PROFILE)
-    changed["sensors"]["mq7"]["adc_channel"] = 2
+    changed["sensors"]["mq7"]["adc_channel"] = 3
     ok, reason = compatibility(PROFILE, changed, FEATURES)
     assert not ok and reason == "sensor_mapping_changed"
 
