@@ -1,6 +1,10 @@
+import { useState } from "react";
 import { api } from "./api";
 import { usePoll } from "./hooks";
+import { Bar, SkeletonTable, SlowNote, useSlow } from "./loading";
 import type { ChannelRegister } from "./types";
+import { Info, PageHeader, Panel, Pill } from "./ui";
+import { Icon } from "./Icon";
 
 const SOURCE_LABEL: Record<string, string> = {
   physically_verified: "verified",
@@ -9,9 +13,16 @@ const SOURCE_LABEL: Record<string, string> = {
   unconfigured: "unconfigured",
 };
 
-function ChannelRow({ reg }: { reg: ChannelRegister }) {
+const TITLE = "Diagnostics";
+const BLOCKS = [
+  { name: "adc1", address: "0x48" },
+  { name: "adc2", address: "0x49" },
+];
+
+function ChannelRow({ reg, hit }: { reg: ChannelRegister; hit: boolean }) {
   return (
-    <tr className={reg.mapped ? "" : "unmapped"} data-testid={`channel-${reg.adc}-${reg.channel}`}>
+    <tr className={`${reg.mapped ? "" : "unmapped"}${hit ? " hit" : ""}`}
+        data-testid={`channel-${reg.adc}-${reg.channel}`}>
       <td>{reg.adc}</td>
       <td className="mono">{reg.address_hex}</td>
       <td className="mono">{reg.channel.toUpperCase()}</td>
@@ -19,75 +30,160 @@ function ChannelRow({ reg }: { reg: ChannelRegister }) {
         {reg.socket && <span className="dim small"> ({reg.socket})</span>}
       </td>
       <td><span className={`src src-${reg.sensor_source}`}>{SOURCE_LABEL[reg.sensor_source] ?? reg.sensor_source}</span></td>
-      <td className="mono">{reg.raw ?? "-"}</td>
-      <td className="mono">{reg.mv === null ? "-" : reg.mv.toFixed(0)}</td>
+      <td className="mono num">{reg.raw ?? "-"}</td>
+      <td className="mono num">{reg.mv === null ? "-" : reg.mv.toFixed(0)}</td>
       <td><span className={`status status-${reg.status}`}>{reg.status}</span></td>
-      <td>{reg.age_ms === null ? "-" : `${reg.age_ms} ms`}</td>
+      <td className="mono num">{reg.age_ms === null ? "-" : `${reg.age_ms} ms`}</td>
     </tr>
   );
 }
 
 export function ChannelInspector({ deviceId }: { deviceId: string }) {
-  const { data, error } = usePoll(() => api.channels(deviceId), 4000, [deviceId]);
+  const { data, error, reload } = usePoll(() => api.channels(deviceId), 4000, [deviceId]);
+  const slow = useSlow(2500, deviceId);
+  const [socket, setSocket] = useState<string | null>(null);
 
-  if (error) return <p className="error">Channel inspector: {error}</p>;
-  if (!data) return <p>Loading channels...</p>;
+  if (error) {
+    return (
+      <section className="page page--wide">
+        <PageHeader title={TITLE} right={<Pill tone="bad">register map unavailable</Pill>} />
+        <div className="empty">
+          <b>No register map for {deviceId}</b>
+          The backend did not return the channel list. A device that has not sent telemetry
+          yet, or an expired session, is the usual cause.
+          <p className="error" role="alert" style={{ marginTop: 10 }}>Channel inspector: {error}</p>
+          <button onClick={reload} style={{ marginTop: 10 }}>
+            <Icon name="refresh" size={15} /> Retry
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  if (!data) {
+    return (
+      <section className="page page--wide" aria-busy="true">
+        <div className="page-head">
+          <div className="page-head-main">
+            <h2>{TITLE}</h2>
+            <p className="sub">Fetching ADC status, channel mapping and latest sensor readings.</p>
+          </div>
+          <span className="sk-status" role="status"><span className="sk-pulse" aria-hidden="true" />Loading channel map</span>
+        </div>
+
+        <p className="banner sk-note" aria-hidden="true">Reading sample source and freshness.</p>
+
+        <div className="adc-facts" aria-hidden="true">
+          {["ADC", "Gain", "Rate", "VDD", "Registers"].map((k) => (
+            <div key={k}>
+              <span className="sk-label">{k}</span>
+              <Bar w="72%" h={13} style={{ marginTop: 7 }} />
+            </div>
+          ))}
+        </div>
+
+        {BLOCKS.map((b) => (
+          <div className="adc-block" key={b.name} aria-hidden="true">
+            <div className="sk-head">
+              <span className="sk-h3">{b.name}</span>
+              <span className="sk-addr mono">{b.address}</span>
+            </div>
+            <SkeletonTable rows={4} cols={9} />
+          </div>
+        ))}
+
+        <p className="sk-caption">Checking latest telemetry and preparing the ADC register view.</p>
+        {slow && <SlowNote>Still loading. The device may be offline or sending delayed telemetry.</SlowNote>}
+      </section>
+    );
+  }
 
   const groups = new Map<string, ChannelRegister[]>();
   for (const ch of data.channels) {
     groups.set(ch.adc, [...(groups.get(ch.adc) ?? []), ch]);
   }
 
-  return (
-    <section>
-      <header className="panel-head">
-        <h2>Channel Inspector</h2>
-        <p className="sub">
-          {data.device_id} - profile {data.profile_id}{" "}
-          {data.verified ? "(physically verified)" : "(not physically verified)"}
-        </p>
-      </header>
+  const selected = socket ? data.channels.find((c) => c.socket === socket) : null;
+  const sockets = data.sockets ?? {};
+  const socketIds = Object.keys(sockets).filter((k) => k.startsWith("S"));
 
-      {data.sample?.source === "synthetic" && (
-        <p className="banner" role="note">
-          Synthetic data. Proves the pipeline; not a measurement, never eligible for
-          training or inference.
-        </p>
-      )}
-      {data.sample?.stale && <p className="banner warn">Last sample is stale.</p>}
-      {!data.sample && <p className="banner warn">No telemetry received yet.</p>}
+  return (
+    <section className="page page--wide">
+      <PageHeader
+        title={TITLE}
+        sub={<>
+          <span className="mono">{data.device_id}</span> / profile <span className="mono">{data.profile_id}</span>
+        </>}
+        right={<Pill tone={data.verified ? "ok" : "warn"}>{data.verified ? "physically verified" : "unverified mapping"}</Pill>}
+      />
+
+      {(() => {
+        if (!data.sample) {
+          return <p className="banner warn" role="alert">No telemetry received from {data.device_id} yet.</p>;
+        }
+        if (data.sample.stale) {
+          return <p className="banner warn" role="alert">Last sample is stale. Values below are the last known readings.</p>;
+        }
+        if (data.sample.source === "synthetic") {
+          return <p className="banner" role="note">Synthetic data. Pipeline test only, not a measurement.</p>;
+        }
+        return <p className="banner ok" role="note">Physical sample {new Date(data.sample.received_at).toLocaleTimeString()}.</p>;
+      })()}
 
       <dl className="adc-facts">
         <div><dt>ADC</dt><dd>{data.adc.model ?? "unconfigured"} ({data.adc.source})</dd></div>
         <div><dt>Gain</dt><dd>{data.adc.gain ?? "-"} / {data.adc.fsr_mv ?? "-"} mV FSR</dd></div>
         <div><dt>Rate</dt><dd>{data.adc.data_rate_sps ?? "-"} SPS x {data.adc.averaging ?? "-"}</dd></div>
-        <div><dt>VDD</dt><dd>{data.adc.vdd_mv === null ? "unmeasured - input limit unknown" : `${data.adc.vdd_mv} mV`}</dd></div>
+        <div><dt>VDD nominal</dt><dd>{data.adc.vdd_mv === null ? "not measured" : `${data.adc.vdd_mv} mV`}</dd></div>
         <div><dt>Registers</dt><dd>{data.mapped_count} mapped of {data.register_count}</dd></div>
       </dl>
 
+      <div className="inline" style={{ gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
+        {socketIds.map((id) => (
+          <button key={id}
+                  aria-pressed={socket === id}
+                  className={socket === id ? "primary" : ""}
+                  onClick={() => setSocket(socket === id ? null : id)}>
+            <span className="mono">{id}</span>
+            <span className="dim small">{(sockets[id] ?? "").toUpperCase().replace("MQ", "MQ-") || "reserved"}</span>
+          </button>
+        ))}
+        <Info label="ADC maths">
+          Millivolts are derived from the configured gain. Input limit unknown: the supply
+          is nominal in the profile and has not been measured. No ppm conversion exists.
+        </Info>
+      </div>
+
+      {selected && (
+        <Panel title={`${selected.socket} / ${selected.sensor ?? "unmapped"}`}
+               right={<button className="link" onClick={() => setSocket(null)}>clear</button>}>
+          <dl className="kv">
+            <dt>Register</dt><dd className="mono">{selected.adc} {selected.address_hex} {selected.channel.toUpperCase()}</dd>
+            <dt>Raw</dt><dd className="mono">{selected.raw ?? "-"}</dd>
+            <dt>Voltage</dt><dd className="mono">{selected.mv === null ? "-" : `${selected.mv.toFixed(1)} mV`}</dd>
+            <dt>Status</dt><dd><span className={`status status-${selected.status}`}>{selected.status}</span></dd>
+            <dt>Age</dt><dd className="mono">{selected.age_ms === null ? "-" : `${selected.age_ms} ms`}</dd>
+            <dt>Evidence</dt><dd><span className={`src src-${selected.sensor_source}`}>{SOURCE_LABEL[selected.sensor_source]}</span></dd>
+          </dl>
+        </Panel>
+      )}
+
       {[...groups.entries()].map(([adc, rows]) => (
         <div key={adc} className="adc-block">
-          <h3>{adc} <span className="mono">({rows[0]?.address_hex})</span></h3>
-          <div className="table-wrap"><table>
-            <thead><tr>
-              <th>ADC</th><th>Addr</th><th>Ch</th><th>Sensor (socket)</th><th>Source</th>
-              <th>Raw</th><th>mV</th><th>Status</th><th>Age</th>
-            </tr></thead>
-            <tbody>{rows.map((r) => <ChannelRow key={`${r.adc}-${r.channel}`} reg={r} />)}</tbody>
-          </table></div>
+          <h3>{adc} <span className="mono dim">({rows[0]?.address_hex})</span></h3>
+          <div className="table-wrap">
+            <table className="eng">
+              <thead><tr>
+                <th>ADC</th><th>Addr</th><th>Ch</th><th>Sensor (socket)</th><th>Source</th>
+                <th className="num">Raw</th><th className="num">mV</th><th>Status</th><th className="num">Age</th>
+              </tr></thead>
+              <tbody>{rows.map((r) => (
+                <ChannelRow key={`${r.adc}-${r.channel}`} reg={r} hit={!!socket && r.socket === socket} />
+              ))}</tbody>
+            </table>
+          </div>
         </div>
       ))}
-      {data.reserved_sockets && data.reserved_sockets.length > 0 && (
-        <p className="dim small">
-          Reserved, unpopulated sockets:{" "}
-          {data.reserved_sockets.map((r) => r.socket).join(", ")}. Empty by design,
-          not missing sensors.
-        </p>
-      )}
-      <p className="footnote">
-        Millivolts come from the configured gain, not from a measured supply.
-        No ppm conversion exists in this pipeline.
-      </p>
     </section>
   );
 }

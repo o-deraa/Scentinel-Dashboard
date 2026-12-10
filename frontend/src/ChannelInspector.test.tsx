@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChannelInspector } from "./ChannelInspector";
 import type { ChannelInspectorData } from "./types";
@@ -59,7 +59,7 @@ describe("ChannelInspector", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(fixture()), { status: 200 })));
     render(<ChannelInspector deviceId="scentinel-sim" />);
 
-    await waitFor(() => expect(screen.getByText("Channel Inspector")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Diagnostics" })).toBeInTheDocument());
     expect(screen.getByText("4 mapped of 8")).toBeInTheDocument();
     expect(screen.getByTestId("channel-adc1-a0")).toBeInTheDocument();
     expect(screen.getByTestId("channel-adc2-a3")).toBeInTheDocument();
@@ -86,6 +86,25 @@ describe("ChannelInspector", () => {
     expect(row).toHaveClass("unmapped");
     expect(row.textContent).toContain("unmapped");
     expect(row.textContent).toContain("unverified");
+  });
+
+  it("shows a structured skeleton, then the slow notice, while the request is pending", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    render(<ChannelInspector deviceId="scentinel-sim" />);
+
+    const page = document.querySelector(".page");
+    expect(page?.getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByRole("status")).toHaveTextContent(/Loading channel map/i);
+    expect(document.querySelectorAll(".sk-table").length).toBe(2);
+    expect(document.querySelectorAll(".sk-table .sk-row").length).toBe(10);
+    expect(screen.getByText(/Fetching ADC status/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Still loading/i)).toBeNull();
+
+    act(() => { vi.advanceTimersByTime(2600); });
+    expect(screen.getByText(/Still loading/i)).toBeInTheDocument();
+
+    vi.useRealTimers();
   });
 
   it("surfaces a request failure instead of an empty table", async () => {

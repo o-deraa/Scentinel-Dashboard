@@ -3,7 +3,7 @@ import { api } from "./api";
 import { usePoll } from "./hooks";
 import { baselineOf, SensorChart, useHistory, type SensorKey } from "./TrendChart";
 import { INSTALLED, INSTALLED_KEYS, QUALITY_TEXT, qualityTone, socketLabels } from "./sensors";
-import { Pill, SectionHead } from "./ui";
+import { Info, PageHeader, Pill } from "./ui";
 import { Icon } from "./Icon";
 
 const LABELS = ["normal", "dupa", "rokok", "kayu", "kain", "kertas", "daun"];
@@ -121,10 +121,9 @@ export function Collection({ deviceId }: { deviceId: string }) {
   };
 
   return (
-    <section className="page">
-      <SectionHead
+    <section className="page page--wide">
+      <PageHeader
         title="Data Collection"
-        sub="Record labelled sessions while watching the sensors. Labels come from the operator, never from a prediction."
         right={
           <div className="inline">
             {open
@@ -167,8 +166,8 @@ export function Collection({ deviceId }: { deviceId: string }) {
 
           <div className="rec-grid">
             <div><span className="label">elapsed</span><b className="mono">{duration(now - Date.parse(open.started_at))}</b></div>
-            <div><span className="label">persisted samples</span><b className="mono">{open.samples}</b></div>
-            <div><span className="label">observed here</span><b className="mono">{sessionHistory.length}</b></div>
+            <div><span className="label">recorded samples</span><b className="mono">{open.samples}</b></div>
+            <div><span className="label">observed in browser</span><b className="mono">{sessionHistory.length}</b></div>
             <div><span className="label">sampling interval</span>
               <b className="mono">{interval == null ? "n/a" : `${Math.round(interval)} ms`}</b></div>
             <div><span className="label">valid channels</span>
@@ -176,11 +175,11 @@ export function Collection({ deviceId }: { deviceId: string }) {
             <div><span className="label">latest sample</span>
               <b className="mono">{sessionHistory.length ? clock(sessionHistory[sessionHistory.length - 1].t) : "none"}</b></div>
           </div>
-          <p className="footnote" style={{ marginTop: 10 }}>
-            Persisted samples is the backend count for this session. Observed here counts
-            frames this browser received after the session started and can lag behind if a
-            frame is missed.
-          </p>
+          <Info label="Two counters">
+            Recorded samples is the backend count for this session. Observed in browser counts
+            frames this browser received after the session started, and lags when a frame is
+            missed.
+          </Info>
         </div>
       ) : (
         <div className="card">
@@ -201,9 +200,10 @@ export function Collection({ deviceId }: { deviceId: string }) {
               <Icon name="collection" size={15} /> {busy ? "starting" : "Start recording"}
             </button>
           </div>
-          <p className="footnote">
-            Recording starts on the next sample the backend accepts. The device is {deviceId}.
-          </p>
+          <Info label="When recording starts">
+            On the next sample the backend accepts for {deviceId}. Labels are written by the
+            operator, never by a prediction.
+          </Info>
         </div>
       )}
 
@@ -295,12 +295,11 @@ export function Collection({ deviceId }: { deviceId: string }) {
               </table>
             </div>
           )}
-          <p className="footnote">
-            These rows are telemetry this browser received. They are not read back from the
-            database; the persisted count above is. The API has no per-sample endpoint for an
-            open session, so a confirmed sample list is not available until the dataset is
-            exported.
-          </p>
+          <Info label="Browser view or database rows">
+            Rows are frames this browser received. The recorded count above is the database
+            count. There is no per-sample endpoint for an open session, so confirmed rows
+            arrive with the dataset export.
+          </Info>
         </div>
       )}
 
@@ -339,12 +338,11 @@ export function Collection({ deviceId }: { deviceId: string }) {
               })()}
             </dd>
           </dl>
-          <p className="footnote">
-            Sample count and duration come from the backend. Channel availability and quality
-            are read from the frames this browser still holds for that session window, so they
-            say "not observed" once the buffer has moved on. The dataset export is the
-            authoritative record.
-          </p>
+          <Info label="Where these numbers come from">
+            Count and duration are backend facts. Channel availability and quality come from
+            frames this browser still holds, so they read "not observed" once the buffer has
+            moved on. The dataset export is authoritative.
+          </Info>
         </div>
       )}
 

@@ -1,7 +1,9 @@
 import { api } from "./api";
 import { usePoll } from "./hooks";
-import { Card, Empty, ErrorNote, Pill, SectionHead, Stat } from "./ui";
+import { Empty, ErrorNote, Info, PageHeader, Panel, Pill, Spec } from "./ui";
 import { SensorChart, useHistory } from "./TrendChart";
+import { INSTALLED } from "./sensors";
+import { ago } from "./time";
 
 const SOCKETS = ["S1", "S2", "S3", "S4", "S5", "S6"];
 const COLS = [86, 210, 334];
@@ -23,7 +25,7 @@ function SocketBoard({ sockets }: { sockets: SocketState[] }) {
   return (
     <div className="board">
       <svg viewBox="0 0 420 308" role="img"
-           aria-label={`Sensor socket array, 3 columns by 2 rows: ${sockets.map((s) => `${s.id} ${s.name}`).join(", ")}`}>
+           aria-label={`Sensor socket array, three columns by two rows: ${sockets.map((s) => `${s.id} ${s.name}`).join(", ")}`}>
         <rect className="b-pcb" x="8" y="8" width="404" height="292" rx="7" />
         {[[20, 20], [400, 20], [20, 288], [400, 288]].map(([cx, cy]) => (
           <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="4" fill="none" stroke="#2b3038" strokeWidth="1" />
@@ -44,9 +46,7 @@ function SocketBoard({ sockets }: { sockets: SocketState[] }) {
                 </>
               )}
               <text className="b-name" x={cx} y={cy + 44} textAnchor="middle">{s.name}</text>
-              <text className="b-chan" x={cx} y={cy + 58} textAnchor="middle">
-                {s.reserved ? meta : meta}
-              </text>
+              <text className="b-chan" x={cx} y={cy + 58} textAnchor="middle">{meta}</text>
               {!s.reserved && (
                 <text className="b-value" x={cx} y={cy + 71} textAnchor="middle">
                   {s.mv == null ? "no reading" : `${Math.round(s.mv)} mV`}
@@ -91,7 +91,7 @@ export function Overview({ deviceId, onSelect }: {
       id,
       sensorKey: key ?? null,
       reserved,
-      name: reserved ? "reserved" : (key?.toUpperCase().replace("MQ", "MQ-") ?? "unconfigured"),
+      name: reserved ? "Reserved" : (key?.toUpperCase().replace("MQ", "MQ-") ?? "Unconfigured"),
       addr: hex(sensor?.adc_address),
       channel: sensor?.adc_channel != null ? `A${sensor.adc_channel}` : null,
       mv: reserved ? null : l?.readings[`${key}_mv`] ?? null,
@@ -99,142 +99,140 @@ export function Overview({ deviceId, onSelect }: {
   });
 
   const populated = sockets.filter((s) => !s.reserved);
-  const available = populated.filter((s) => {
-    const q = s.sensorKey ? l?.quality[`${s.sensorKey}_mv`] : undefined;
-    return q?.status === "ok";
-  }).length;
+  const okNow = populated.filter((s) => s.sensorKey && l?.quality[`${s.sensorKey}_mv`]?.status === "ok").length;
 
   const alarmState = noData ? "UNKNOWN" : l?.alarm.state ?? "UNKNOWN";
-  const stateClass = alarmState === "ALARM" ? "s-alarm"
-    : alarmState === "QUIET" ? "s-quiet" : active ? "s-unknown" : "s-nomodel";
+  const stateClass = alarmState === "ALARM" ? "s-alarm" : alarmState === "QUIET" ? "s-quiet" : active ? "s-unknown" : "s-nomodel";
   const stateNote = alarmState === "ALARM"
-    ? "The model classified this sample as an alarm class. Virtual alarm only; no actuator is wired."
+    ? "Alarm class on the latest sample. Virtual only, no actuator is wired."
     : alarmState === "QUIET"
-      ? "The model classified this sample as a quiet class. This is a classification verdict, not a safety certificate."
-      : noData ? "No telemetry received yet, so no detection state exists."
+      ? "Classified as a quiet class. Not a safety certificate."
+      : noData ? "No telemetry yet, so there is no detection state."
         : active ? "No usable prediction for the latest sample. Unknown is not safe."
-          : "No model is active. Train and activate a model to get detection states.";
+          : "No model active. Train one to get detection states.";
 
   return (
-    <section className="page">
-      <SectionHead
+    <section className="page page--wide">
+      <PageHeader
         title="Overview"
-        sub="Device identity, detection state, sensor acquisition and the physical socket array."
+        right={<span className="dim mono small">{list.length} device{list.length === 1 ? "" : "s"} in fleet</span>}
       />
 
       <div className="hero">
-        <div className="hero-main">
+        <div>
           <span className="label">device</span>
-          <div className="hero-device">{deviceId}</div>
-          <div className="hero-meta">
-            {!inFleet && <Pill tone="warn">not in fleet list</Pill>}
+          <div className="hero-id">
+            <h1>{deviceId}</h1>
+            {!inFleet && <Pill tone="warn">not in fleet</Pill>}
             {noData ? <Pill tone="warn">no telemetry</Pill>
-              : stale ? <Pill tone="warn">stale, detection suspended</Pill>
-              : <Pill tone="ok">telemetry arriving</Pill>}
-            {!noData && <Pill tone={synthetic ? "cyan" : "ok"}>{synthetic ? "simulated" : "physical"}</Pill>}
-            <span className="dim small mono">
-              {l ? `${l.sample_age_s.toFixed(1)} s since last sample` : "no sample age"}
-            </span>
+              : stale ? <Pill tone="warn">stale</Pill>
+              : <Pill tone="ok">receiving</Pill>}
+            {!noData && <Pill tone={synthetic ? "cyan" : "neut"}>{synthetic ? "simulated" : "physical"}</Pill>}
           </div>
 
           <div className={`hero-state ${stateClass}`}>
-            <span className="label">detection state</span>
             <p className="hero-state-value">{alarmState}</p>
             <p className="hero-state-note">{stateNote}</p>
           </div>
+          {stale && !noData && (
+            <p className="dim small" style={{ marginTop: 10 }}>
+              Readings below are from the last sample, {ago((l?.sample_age_s ?? 0) * 1000)}.
+            </p>
+          )}
         </div>
 
         <div className="hero-side">
-          <div className="hero-metrics">
-            <Stat label="Sensors ok" value={`${available}/${populated.length}`} hint="last sample" />
-            <Stat label="Devices" value={list.length}
-                  hint={`${list.filter((d) => d.last_source === "physical").length} physical`} />
-            <Stat label="Model" value={active ? `#${active.id}` : "none"} hint={active ? "active" : "no active model"} />
-            <Stat label="Actuation" value="off" hint="virtual alarm only" />
+          <Spec items={[
+            { k: "Sensors ok", v: `${okNow}/${populated.length}`, big: true },
+            { k: "Sample age", v: noData ? "n/a" : ago((l?.sample_age_s ?? 0) * 1000), big: false },
+            { k: "Model", v: active ? `#${active.id}` : "none", big: false },
+            { k: "Actuation", v: "off", big: false },
+          ]} />
+          <div className="dim small">
+            {cfg.data?.profile_id ?? "profile unavailable"} /{" "}
+            {cfg.data?.profile_verified ? "verified" : "unverified mapping"}
           </div>
-          <p className="dim small" style={{ margin: 0 }}>
-            Profile {cfg.data?.profile_id ?? "n/a"}, {cfg.data?.profile_verified ? "verified" : "not physically verified"}.
-          </p>
         </div>
       </div>
 
       <div className="grid-2">
-        <Card title="Sensor acquisition"
-              right={<Pill tone={available === populated.length ? "ok" : "warn"}>
-                {available === populated.length ? "all nominal" : "check sensors"}
-              </Pill>}>
+        <Panel title="Sensor acquisition"
+               right={<Pill tone={okNow === populated.length ? "ok" : "warn"}>
+                 {okNow === populated.length ? "nominal" : "check"}
+               </Pill>}>
           <div className="acq-list">
             {populated.map((s) => {
               const q = s.sensorKey ? l?.quality[`${s.sensorKey}_mv`] : undefined;
-              const v = s.mv;
               return (
                 <div className="acq-row" key={s.id}>
                   <span className="acq-name">{s.name}</span>
-                  <span className="strip-cell">
-                    {s.id} <span className="dim">{s.addr} {s.channel}</span>
+                  <span className="dim mono small">
+                    {s.id} {s.addr} {s.channel}
                   </span>
                   <span className="acq-val">
-                    {v == null ? "no reading" : `${Math.round(v)} mV`}
+                    {s.mv == null ? "no reading" : `${Math.round(s.mv)} mV`}
                     {"  "}
                     <span className={`status status-${q?.status ?? "unverified"}`}>
-                      {q?.status === "ok" ? "ok" : q?.status === "warming_up" ? "warming up" : q?.status ?? "unverified"}
+                      {q?.status === "warming_up" ? "warming up" : q?.status ?? "unverified"}
                     </span>
                   </span>
                 </div>
               );
             })}
           </div>
-          <p className="footnote">
-            Each row states quality as text. A missing reading is never counted as healthy.
-          </p>
-        </Card>
+        </Panel>
 
-        <Card title="Recent telemetry"
-              right={<span className="dim small">{history.length} samples this session</span>}>
-          <SensorChart points={history} hidden={new Set()} mode="abs" windowS={null} height={190} />
-          <p className="footnote">
-            Browser session only. The database does not serve historical windows to the chart.
-          </p>
-        </Card>
+        <Panel title="Recent telemetry"
+               right={<span className="dim small">{history.length} samples</span>}>
+          <SensorChart points={history} hidden={new Set()} mode="abs" windowS={null} height={168} />
+          <p className="footnote" style={{ marginTop: 6 }}>Current browser session.</p>
+        </Panel>
       </div>
 
-      <Card title="Physical sensor array"
-            right={<Pill tone="warn">channel mapping not measured</Pill>}>
+      <Panel title="Physical sensor array"
+             right={<Pill tone="warn">mapping not measured</Pill>}>
         <div className="board-wrap">
           <SocketBoard sockets={sockets} />
           <ul className="board-notes">
-            <li><b>Layout.</b> Three columns by two rows, matching the EasyEDA board outline.</li>
-            <li><b>S5 is reserved and empty by design.</b> It is not a failed sensor.</li>
-            <li><b>S6 carries MQ-135</b> as a monitoring-only channel; the classifier ignores it.</li>
-            <li><b>ADC mapping</b> follows the board design and is still reference derived until it
-              is measured on the bench.</li>
+            <li><b>3 x 2 layout</b> matching the board outline, as designed.</li>
+            <li><b>S6 carries MQ-135</b> for monitoring; the classifier skips it.</li>
+            <li>
+              <b>Channel mapping</b> is reference derived until measured on the bench.
+              <Info label="What this means">
+                Socket to ADC channel assignment follows the EasyEDA design file. Nothing has
+                been confirmed with a meter on the physical board yet.
+              </Info>
+            </li>
           </ul>
         </div>
-      </Card>
+      </Panel>
 
-      <Card title="Devices"
-            right={<span className="dim small">state persists across pages</span>}>
+      <Panel title="Device fleet" right={<span className="dim small">selection persists across pages</span>}>
         {list.length === 0 ? (
           <Empty title="No device has sent telemetry">
-            Start the simulator or connect the board. Nothing on this page is invented.
+            Start the simulator or connect the board to populate the fleet.
           </Empty>
         ) : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Device</th><th>Source</th><th>Samples</th><th>Last seen</th><th>Profile</th><th /></tr></thead>
+              <thead>
+                <tr>
+                  <th>Device</th><th>Source</th><th className="num">Samples</th>
+                  <th>Last seen</th><th>Profile</th><th />
+                </tr>
+              </thead>
               <tbody>
                 {list.map((d) => (
                   <tr key={d.device_id}>
                     <td className="mono">{d.device_id}</td>
                     <td><Pill tone={d.last_source === "physical" ? "ok" : "cyan"}>{d.last_source}</Pill></td>
-                    <td className="mono">{d.samples}</td>
-                    <td className="mono small">{new Date(d.last_seen).toLocaleTimeString()}</td>
+                    <td className="mono num">{d.samples}</td>
+                    <td className="mono small">{ago(Date.now() - Date.parse(d.last_seen))}</td>
                     <td className="mono small">{d.hardware_profile}</td>
                     <td style={{ textAlign: "right" }}>
-                      {onSelect && d.device_id !== deviceId && (
-                        <button onClick={() => onSelect(d.device_id)}>Select</button>
-                      )}
-                      {d.device_id === deviceId && <span className="dim small">selected</span>}
+                      {onSelect && d.device_id !== deviceId
+                        ? <button onClick={() => onSelect(d.device_id)}>Select</button>
+                        : <span className="dim small">selected</span>}
                     </td>
                   </tr>
                 ))}
@@ -242,7 +240,7 @@ export function Overview({ deviceId, onSelect }: {
             </table>
           </div>
         )}
-      </Card>
+      </Panel>
     </section>
   );
 }

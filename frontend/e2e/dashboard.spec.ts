@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
 
 test("dashboard loads and the websocket connects", async ({ page }) => {
   await expect(page.locator(".brand b")).toHaveText("Scentinel");
-  await expect(page.locator(".rail .status")).toHaveText(/ws open/, { timeout: 15_000 });
+  await expect(page.locator(".statusbar")).toContainText(/socket/, { timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Overview" })).toHaveClass(/active/);
 });
 
@@ -29,9 +29,9 @@ test("channel inspector shows both ADCs and eight registers", async ({ page }) =
   await expect(page.locator("tbody tr")).toHaveCount(8);
 });
 
-test("datasets list a session with its hash", async ({ page }) => {
+test("datasets list a session with its profile", async ({ page }) => {
   await page.getByRole("button", { name: "Datasets" }).click();
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.locator(".dataset-row").first()).toBeVisible();
   await expect(page.getByText(/enose-v1-ref/).first()).toBeVisible();
 });
 

@@ -49,9 +49,6 @@ export function AlarmPanel({ deviceId, alarm, onAck }: {
         </div>
       )}
       {error && <p className="error">{error}</p>}
-      {alarm.state === "QUIET" && (
-        <p className="dim small">Quiet means the model classified this sample as a quiet class. It is not a safety certificate.</p>
-      )}
       {alarm.state === "UNKNOWN" && (
         <p className="banner warn">No usable prediction: this is not evidence of safety.</p>
       )}
