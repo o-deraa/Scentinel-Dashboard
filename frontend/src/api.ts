@@ -33,6 +33,45 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+// Authenticated downloads: an anchor href cannot carry the bearer token, so the
+// file is fetched through the same client path as every other API call.
+function filename_from_disposition(header: string | null, fallback: string): string {
+  if (!header) return fallback;
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(header);
+  return match ? decodeURIComponent(match[1]) : fallback;
+}
+
+function save_blob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // give the browser a tick to start the save before releasing the object URL
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function download(path: string, fallbackName: string): Promise<void> {
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { Authorization: `Bearer ${authToken()}` },
+  });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    if (res.status === 401) detail = "session expired or not authorised, sign in again";
+    else {
+      try {
+        const body = await res.json();
+        if (typeof body?.detail === "string") detail = body.detail;
+      } catch { /* keep the status text */ }
+    }
+    throw new Error(detail);
+  }
+  const blob = await res.blob();
+  save_blob(blob, filename_from_disposition(res.headers.get("content-disposition"), fallbackName));
+}
+
 export const api = {
   health: () => req<{ status: string; auth_mode: string; stale_after_s: number }>("/health"),
   config: () => req<{
@@ -51,7 +90,7 @@ export const api = {
   profileInspect: () => req<ProfileInspect>("/hardware/profile/inspect"),
   importProfile: (body: unknown) => req<{ accepted: boolean; inspect: ProfileInspect }>(
     "/hardware/profile/import", { method: "POST", body: JSON.stringify(body) }),
-  exportUrl: () => `${BASE}/hardware/profile/export`,
+  downloadProfile: () => download("/hardware/profile/export", "hardware.profile.json"),
 
   startResponseTest: (device: string, sensor: string, duration_s: number, baseline_s: number) =>
     req<{ id: number }>(`/devices/${device}/response-tests`, {
@@ -59,7 +98,8 @@ export const api = {
       body: JSON.stringify({ sensor, baseline_ms: baseline_s * 1000, duration_ms: duration_s * 1000 }),
     }),
   responseTest: (id: number) => req<ResponseTestData>(`/response-tests/${id}`),
-  responseCsvUrl: (id: number) => `${BASE}/response-tests/${id}/csv`,
+  downloadResponseCsv: (id: number) => download(`/response-tests/${id}/csv`,
+                                                 `response_test_${id}.csv`),
 
   sessions: () => req<{ sessions: SessionRow[] }>("/collection/sessions"),
   startSession: (body: { device_id: string; label: string; phase: string; operator?: string; notes?: string }) =>
@@ -68,7 +108,8 @@ export const api = {
     `/collection/sessions/${id}/stop`, { method: "POST" }),
 
   datasets: () => req<{ datasets: DatasetRow[] }>("/datasets"),
-  datasetCsvUrl: (id: number) => `${BASE}/datasets/${id}/csv`,
+  downloadDatasetCsv: (id: number) => download(`/datasets/${id}/csv`,
+                                               `dataset_session_${id}.csv`),
 
   models: () => req<{ models: ModelRow[] }>("/models"),
   train: (session_ids: number[], name: string, acknowledge_synthetic: boolean) =>

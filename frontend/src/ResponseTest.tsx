@@ -16,6 +16,16 @@ export function ResponseTest({ deviceId }: { deviceId: string }) {
     () => (testId === null ? Promise.resolve(null) : api.responseTest(testId)),
     1000, [testId]);
 
+  const downloadCsv = async () => {
+    if (!data) return;
+    try {
+      setError(null);
+      await api.downloadResponseCsv(data.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "download failed");
+    }
+  };
+
   const start = async () => {
     try {
       setError(null);
@@ -53,7 +63,7 @@ export function ResponseTest({ deviceId }: { deviceId: string }) {
         <>
           <p className="sub">
             Test #{data.id} - {data.sensor} - {data.status} - {Math.round(data.elapsed_ms / 1000)} s elapsed
-            {" - "}<a href={api.responseCsvUrl(data.id)}>CSV</a>
+            {" - "}<button className="link" onClick={downloadCsv}>CSV</button>
           </p>
           <Sparkline points={data.points}
             band={data.analysis.band_low_mv != null && data.analysis.band_high_mv != null

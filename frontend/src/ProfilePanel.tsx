@@ -6,6 +6,7 @@ export function ProfilePanel() {
   const { data, error, reload } = usePoll(() => api.profileInspect(), 5000);
   const [message, setMessage] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const importFile = async (file: File) => {
     try {
@@ -30,13 +31,21 @@ export function ProfilePanel() {
       </p>
 
       <div className="row">
-        <a className="button" href={api.exportUrl()}>Export JSON</a>
+        <button className="button" onClick={async () => {
+          try {
+            setExportError(null);
+            await api.downloadProfile();
+          } catch (e) {
+            setExportError(e instanceof Error ? e.message : "export failed");
+          }
+        }}>Export JSON</button>
         <label className="button">
           Import JSON
           <input type="file" accept="application/json" hidden
                  onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
         </label>
       </div>
+      {exportError && <p className="banner bad" role="alert">Export: {exportError}</p>}
       {message && <p className="banner">{message}</p>}
       {importError && <p className="error">{importError}</p>}
 

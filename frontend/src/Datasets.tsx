@@ -7,9 +7,19 @@ export function Datasets({ selected, onToggle }: {
   selected: number[];
   onToggle: (id: number) => void;
 }) {
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const { data, error } = usePoll(() => api.datasets(), 3000);
   if (error) return <p className="error">Datasets: {error}</p>;
   if (!data) return <p>Loading datasets...</p>;
+
+  const downloadCsv = async (id: number) => {
+    try {
+      setDownloadError(null);
+      await api.downloadDatasetCsv(id);
+    } catch (e) {
+      setDownloadError(e instanceof Error ? e.message : "download failed");
+    }
+  };
 
   const rows: DatasetRow[] = data.datasets;
   const syntheticOnly = rows.filter((r) => r.sources.length === 1 && r.sources[0] === "synthetic").length;
@@ -43,7 +53,7 @@ export function Datasets({ selected, onToggle }: {
               <td className="mono">{r.hardware_profile}</td>
               <td className="mono small" title="immutable session hash">{r.immutable_hash}</td>
               <td className="small">{r.excluded_reason ?? "-"}</td>
-              <td><a href={api.datasetCsvUrl(r.session_id)}>download</a></td>
+              <td><button className="link" onClick={() => downloadCsv(r.session_id)}>download</button></td>
             </tr>
           ))}
         </tbody>
