@@ -51,7 +51,7 @@ export function App() {
   const [tick, setTick] = useState(Date.now());
   // Shared across Data Collection and Model Training: what you tick as a
   // dataset is what the training screen offers to fit on.
-  const { selected, toggle, clear } = useDatasetSelection();
+  const { selected, toggle, setAll, clear } = useDatasetSelection();
   const [collectTab, setCollectTab] = useState<"recording" | "datasets">("recording");
 
   const gated = auth.configured && !auth.session;
@@ -228,7 +228,7 @@ export function App() {
         {view === "architecture" && <Architecture />}
         {view === "collection" && (
           <Collect deviceId={deviceId} tab={collectTab} onTab={setCollectTab}
-                   selected={selected} onToggle={toggle}
+                   selected={selected} onToggle={toggle} onSelectAll={setAll}
                    onNavigate={setView} />
         )}
         {view === "training" && (

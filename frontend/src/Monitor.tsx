@@ -155,6 +155,52 @@ export function Monitor({ deviceId, onSelect }: {
         </div>
       </div>
 
+      <div className="chart-panel">
+        <div className="chart-toolbar">
+          <div className="seg" role="group" aria-label="Chart scale">
+            <button aria-pressed={mode === "abs"} onClick={() => setMode("abs")}>absolute mV</button>
+            <button aria-pressed={mode === "delta"} disabled={!baseline}
+                    title={baseline ? "Shift from the first complete sample in this browser session"
+                                    : "A baseline needs one complete sample from every sensor"}
+                    onClick={() => setMode("delta")}>
+              change from baseline
+            </button>
+          </div>
+          <div className="seg" role="group" aria-label="Time window">
+            {WINDOWS.map((w) => (
+              <button key={w.label} aria-pressed={windowS === w.value}
+                      onClick={() => setWindowS(w.value)}>{w.label}</button>
+            ))}
+          </div>
+        </div>
+
+        <div className="chart-legend" aria-label="Chart legend">
+          <span className="legend-label">Legend</span>
+          <div className="legend-row">
+            {SENSORS.map((s) => (
+              <button key={s.key} className={`legend-btn ${s.dash ? "dashline" : "plainline"}`}
+                      aria-pressed={!hidden.has(s.key)} style={{ color: s.color }}
+                      title={`${s.label}: click to hide or show this line`}
+                      onClick={() => toggle(s.key)}>
+                <i />{s.label}
+              </button>
+            ))}
+            <span className="legend-note">Y axis: millivolts (mV) · click a name to toggle its line</span>
+          </div>
+        </div>
+
+        <SensorChart points={history} hidden={hidden} mode={mode} windowS={windowS} height={260} />
+
+        <div className="chart-foot">
+          <span>{history.length} samples loaded (stored telemetry + live socket)</span>
+          <span className="baseline-note">
+            {mode === "delta" && baseline
+              ? `Baseline ${new Date(baseline.t).toLocaleTimeString()}`
+              : baseline ? "" : "Change from baseline needs one complete sample."}
+          </span>
+        </div>
+      </div>
+
       <div className="sensor-grid">
         {INSTALLED.map(({ key, label, note }) => {
           const q = data.quality[key];
@@ -211,47 +257,6 @@ export function Monitor({ deviceId, onSelect }: {
             </article>
           );
         })}
-      </div>
-
-      <div className="chart-panel">
-        <div className="chart-toolbar">
-          <div className="seg" role="group" aria-label="Chart scale">
-            <button aria-pressed={mode === "abs"} onClick={() => setMode("abs")}>absolute mV</button>
-            <button aria-pressed={mode === "delta"} disabled={!baseline}
-                    title={baseline ? "Shift from the first complete sample in this browser session"
-                                    : "A baseline needs one complete sample from every sensor"}
-                    onClick={() => setMode("delta")}>
-              change from baseline
-            </button>
-          </div>
-          <div className="seg" role="group" aria-label="Time window">
-            {WINDOWS.map((w) => (
-              <button key={w.label} aria-pressed={windowS === w.value}
-                      onClick={() => setWindowS(w.value)}>{w.label}</button>
-            ))}
-          </div>
-          <div className="spacer" />
-          <div className="legend-row">
-            {SENSORS.map((s) => (
-              <button key={s.key} className={`legend-btn ${s.dash ? "dashline" : "plainline"}`}
-                      aria-pressed={!hidden.has(s.key)} style={{ color: s.color }}
-                      onClick={() => toggle(s.key)}>
-                <i />{s.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <SensorChart points={history} hidden={hidden} mode={mode} windowS={windowS} height={260} />
-
-        <div className="chart-foot">
-          <span>{history.length} samples / current browser session</span>
-          <span className="baseline-note">
-            {mode === "delta" && baseline
-              ? `Baseline ${new Date(baseline.t).toLocaleTimeString()}`
-              : baseline ? "" : "Change from baseline needs one complete sample."}
-          </span>
-        </div>
       </div>
 
       <div className="detect">

@@ -24,9 +24,10 @@ const VIEW_COLUMNS = [
 
 type Preview = Awaited<ReturnType<typeof api.previewDataset>>;
 
-export function Datasets({ selected, onToggle, onNavigate }: {
+export function Datasets({ selected, onToggle, onSelectAll, onNavigate }: {
   selected: number[];
   onToggle: (id: number) => void;
+  onSelectAll: (ids: number[]) => void;
   onNavigate?: (v: "collection" | "training") => void;
 }) {
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -47,6 +48,11 @@ export function Datasets({ selected, onToggle, onNavigate }: {
 
   const downloadCsv = async (id: number) => {
     try { setDownloadError(null); await api.downloadDatasetCsv(id); }
+    catch (e) { setDownloadError(e instanceof Error ? e.message : "download failed"); }
+  };
+
+  const downloadSelected = async () => {
+    try { setDownloadError(null); await api.exportDatasets(selected); }
     catch (e) { setDownloadError(e instanceof Error ? e.message : "download failed"); }
   };
 
@@ -103,6 +109,9 @@ export function Datasets({ selected, onToggle, onNavigate }: {
   }
 
   const rows: DatasetRow[] = data.datasets;
+  // Only closed sessions can be selected: an open one is still recording.
+  const closedIds = rows.filter((r) => r.status === "closed").map((r) => r.session_id);
+  const allSelected = closedIds.length > 0 && closedIds.every((id) => selected.includes(id));
 
   const toggle = (r: DatasetRow) => {
     onToggle(r.session_id);
@@ -126,6 +135,12 @@ export function Datasets({ selected, onToggle, onNavigate }: {
             {selected.length > 0
               ? <Pill tone="purple">{selected.length} selected</Pill>
               : <span className="dim small">nothing selected</span>}
+            <button onClick={() => onSelectAll(allSelected ? [] : closedIds)}>
+              {allSelected ? "Clear selection" : `Select all (${closedIds.length})`}
+            </button>
+            <button disabled={selected.length === 0} onClick={() => void downloadSelected()}>
+              <Icon name="datasets" size={14} /> Download selected ({selected.length})
+            </button>
             {onNavigate && selected.length >= 2 && (
               <button onClick={() => onNavigate("training")}>Open SVM Training</button>
             )}
@@ -259,5 +274,6 @@ export function useDatasetSelection() {
   const [selected, setSelected] = useState<number[]>([]);
   const toggle = (id: number) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  return { selected, toggle, clear: () => setSelected([]) };
+  const setAll = (ids: number[]) => setSelected([...new Set(ids)]);
+  return { selected, toggle, setAll, clear: () => setSelected([]) };
 }

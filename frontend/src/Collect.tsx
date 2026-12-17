@@ -9,13 +9,14 @@ type Tab = "recording" | "datasets";
 // being recorded, and the set of sessions that exist. The selection lives in
 // App, so what you tick here is already ticked when Model Training opens.
 export function Collect({
-  deviceId, tab, onTab, selected, onToggle, onNavigate,
+  deviceId, tab, onTab, selected, onToggle, onSelectAll, onNavigate,
 }: {
   deviceId: string;
   tab: Tab;
   onTab: (t: Tab) => void;
   selected: number[];
   onToggle: (id: number) => void;
+  onSelectAll: (ids: number[]) => void;
   onNavigate: (view: "training") => void;
 }) {
   return (
@@ -42,7 +43,7 @@ export function Collect({
 
       {tab === "recording" && <Collection deviceId={deviceId} />}
       {tab === "datasets" && (
-        <Datasets selected={selected} onToggle={onToggle}
+        <Datasets selected={selected} onToggle={onToggle} onSelectAll={onSelectAll}
                   onNavigate={(v) => { if (v === "training") onNavigate("training"); else onTab("recording"); }} />
       )}
     </section>

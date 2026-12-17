@@ -127,6 +127,8 @@ export const api = {
   }>(`/datasets/${id}/preview?limit=${limit}&offset=${offset}`),
   deleteDataset: (id: number) => req<{ deleted: boolean; session_id: number; samples_deleted: number }>(
     `/datasets/${id}`, { method: "DELETE" }),
+  // Zip of the CSV exports for the given sessions (browser download).
+  exportDatasets: (ids: number[]) => download(`/datasets/export?ids=${ids.join(",")}`, "datasets_export.zip"),
   downloadDatasetCsv: (id: number) => download(`/datasets/${id}/csv`,
                                                `dataset_session_${id}.csv`),
 

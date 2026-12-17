@@ -463,3 +463,19 @@ def test_delete_dataset_removes_samples_and_refuses_open_or_unknown(client, head
                            json={"device_id": "del-2", "label": "dupa", "phase": "exposure"}).json()["id"]
     assert client.delete(f"/api/v1/datasets/{open_sid}").status_code == 409
     client.post(f"/api/v1/collection/sessions/{open_sid}/stop")
+
+
+def test_datasets_export_zips_the_selected_csvs(client, headers):
+    import io, zipfile
+    a = _collect(client, headers, "exp-1", "dupa", {"mq2": 500, "mq5": 600, "mq7": 700, "mq8": 800}, n=2)
+    b = _collect(client, headers, "exp-2", "dupa", {"mq2": 400, "mq5": 500, "mq7": 600, "mq8": 700}, n=2)
+    r = client.get(f"/api/v1/datasets/export?ids={a},{b},999999")
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith("application/zip")
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    names = sorted(z.namelist())
+    assert set(names) == {f"dataset_session_{a}.csv", f"dataset_session_{b}.csv"}
+    head = z.read(names[0]).decode().splitlines()[0]
+    assert head.startswith("received_at,device_id") and "mq2_mv" in head
+    assert client.get("/api/v1/datasets/export").status_code == 422
+    assert client.get("/api/v1/datasets/export?ids=999999").status_code == 404

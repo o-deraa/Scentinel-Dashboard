@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import io
 import hmac
 import json
 import logging
 import os
 import time
+import zipfile
 from datetime import timedelta
 
 from fastapi import (Depends, FastAPI, Header, HTTPException, Path, Query, Request,
@@ -793,6 +795,31 @@ def dataset_csv(session_id: int, db: Session = Depends(get_db)) -> Response:
     return Response(csv_bytes(DATASET_COLUMNS, _dataset_rows(db, session_id)), media_type="text/csv",
                     headers={"Content-Disposition":
                              f'attachment; filename="dataset_session_{session_id}.csv"'})
+
+
+@app.get("/api/v1/datasets/export")
+def datasets_export(ids: str = "", db: Session = Depends(get_db)) -> Response:
+    """Zip of the CSV exports for several sessions at once: ?ids=1,2,3.
+
+    Same rows as the single CSV route, so the zip and a manual download are the
+    same file. Unknown ids are skipped; nothing known -> 404.
+    """
+    wanted = [int(p) for p in ids.split(",") if p.strip().isdigit()]
+    if not wanted:
+        raise HTTPException(status_code=422, detail="ids is required, for example ?ids=1,2,3")
+    buf = io.BytesIO()
+    found = 0
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for sid in wanted:
+            if db.get(CollectionSession, sid) is None:
+                continue
+            zf.writestr(f"dataset_session_{sid}.csv",
+                        csv_bytes(DATASET_COLUMNS, _dataset_rows(db, sid)))
+            found += 1
+    if found == 0:
+        raise HTTPException(status_code=404, detail="none of those sessions exist")
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="datasets_export.zip"'})
 
 
 @app.get("/api/v1/datasets/{session_id}/preview")
