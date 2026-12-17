@@ -403,3 +403,29 @@ def test_batch_rejects_empty_list(client, headers):
     r = client.post("/api/v1/devices/batch-3/telemetry",
                     json={"samples": []}, headers=headers)
     assert r.status_code == 422
+
+
+# ---------------------------------------------------------------- series ----
+
+
+def test_series_returns_recent_samples_oldest_first(client, headers):
+    dev = "series-1"
+    for seq in (1, 2, 3):
+        assert post(client, headers, payload(seq=seq, device=dev)).status_code in (200, 201)
+    body = client.get(f"/api/v1/devices/{dev}/series?limit=2").json()
+    assert body["device_id"] == dev
+    assert [s["seq"] for s in body["samples"]] == [2, 3]
+    assert body["samples"][-1]["readings"]["mq2_mv"] == 400.0
+    assert body["samples"][-1]["at"].endswith("+00:00") or "T" in body["samples"][-1]["at"]
+
+
+def test_series_is_empty_for_unknown_device(client):
+    body = client.get("/api/v1/devices/ghost/series").json()
+    assert body["samples"] == []
+
+
+def test_series_limit_is_bounded(client, headers):
+    dev = "series-2"
+    assert post(client, headers, payload(seq=1, device=dev)).status_code in (200, 201)
+    body = client.get(f"/api/v1/devices/{dev}/series?limit=99999").json()
+    assert len(body["samples"]) <= 1200

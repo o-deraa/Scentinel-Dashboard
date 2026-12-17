@@ -92,8 +92,8 @@ export function SensorChart({ points, hidden, mode, windowS, height = 300 }: {
     return (
       <div className="empty" style={{ margin: "8px 0" }}>
         <b>No samples yet</b>
-        The chart starts when this browser receives telemetry for the device. It is not
-        backfilled from the database, and nothing is interpolated.
+        The chart backfills the last few minutes from stored telemetry and then follows the
+        live socket. Nothing is interpolated.
       </div>
     );
   }

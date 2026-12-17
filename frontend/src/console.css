@@ -201,40 +201,29 @@ details.inline-note p { color: var(--text-3); font-size: var(--t-label); margin:
 .phase.done .pip { background: var(--green); border-color: var(--green); }
 .phase.now .pip { background: var(--ember); border-color: var(--ember); }
 
-/* ------------------------------------------------------- 3D scene (CSS) */
-/* Real CSS 3D: preserve-3d boxes, no library, no WebGL. Drag or arrow keys to
-   orbit. The 3D is schematic, so every fact lives in the parts list beside it. */
-.arch-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.6fr); gap: var(--s3); align-items: start; }
-.stage {
-  position: relative; background: var(--surface); border: 1px solid var(--border-soft);
-  border-radius: var(--r); min-height: 460px; padding: var(--s4);
-  display: grid; place-items: center; overflow: hidden;
-  touch-action: pan-y; cursor: grab;
-}
-.stage:active { cursor: grabbing; }
-.stage:focus-visible { outline: 2px solid var(--ember); outline-offset: -2px; }
-.scene { perspective: 1200px; perspective-origin: 50% 45%; }
-.scene.iso { transform-style: preserve-3d; }
-.box { position: absolute; transform-style: preserve-3d; }
-.face { position: absolute; inset: 0; border: 1px solid rgba(255, 255, 255, 0.08); }
-.face.top { filter: brightness(1.28); }
-.face.bottom { filter: brightness(0.55); }
-.face.left, .face.right { filter: brightness(0.8); }
-.part-hot { outline: none; cursor: pointer; }
-.part-dim { opacity: 0.34; }
-.stage-hint {
-  position: absolute; left: var(--s4); bottom: var(--s3);
-  font-family: var(--mono); font-size: var(--t-label); color: var(--text-3);
-}
-.stage-tag {
-  position: absolute; right: var(--s4); top: var(--s3);
-  font-family: var(--mono); font-size: var(--t-label); color: var(--text-3);
-  border: 1px solid var(--border); border-radius: var(--r-sm); padding: 2px 7px;
-}
+/* --------------------------------------------------- architecture (SVG) */
+/* The drawing continues the login composition: six sockets in a 3 x 2 array
+   feeding a signal trace, now with hotspots and live values. */
 .arch-view { display: grid; gap: var(--s2); }
+.arch-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.55fr); gap: var(--s3); align-items: start; }
+.arch-stage {
+  background: var(--surface); border: 1px solid var(--border-soft);
+  border-radius: var(--r); padding: var(--s4);
+}
+.as-svg { display: block; width: 100%; height: auto; }
+.as-id { font-family: var(--mono); font-size: 11px; fill: var(--text-3); letter-spacing: 0.08em; }
+.as-name { font-family: var(--mono); font-size: 12.5px; font-weight: 600; fill: var(--text); }
+.as-sub { font-family: var(--mono); font-size: 10.5px; fill: var(--text-3); }
+.as-pin { font-family: var(--mono); font-size: 10px; fill: var(--text-3); }
+.as-val { font-family: var(--mono); font-size: 11px; fill: var(--ember); }
+.as-part { cursor: pointer; outline: none; }
+.as-part:focus-visible > rect, .as-part:focus-visible > circle:first-child { stroke: var(--text); }
+.as-part.is-dim { opacity: 0.38; }
+.as-part.is-sel > rect, .as-part.is-sel > circle:first-child { stroke-width: 2; }
+.as-part.is-sel .as-name { fill: var(--ember); }
 .part-list { display: grid; gap: 0; }
 .part-btn {
-  display: grid; grid-template-columns: 10px minmax(0, 1fr) auto;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--s3); align-items: center; width: 100%; text-align: left;
   padding: 8px var(--s3); background: none; border: 0; border-bottom: 1px solid var(--border-soft);
   border-radius: 0; color: var(--text-2); font-size: var(--t-meta);
@@ -242,7 +231,7 @@ details.inline-note p { color: var(--text-3); font-size: var(--t-label); margin:
 .part-btn:hover { background: rgba(255, 255, 255, 0.03); border-bottom-color: var(--border-soft); }
 .part-btn[aria-pressed="true"] { background: var(--ember-dim); color: var(--text); }
 .part-btn:last-child { border-bottom: 0; }
-.part-swatch { width: 10px; height: 10px; border-radius: 2px; }
+.part-sub { font-family: var(--mono); font-size: var(--t-label); color: var(--text-3); }
 .part-meta { font-family: var(--mono); font-size: var(--t-label); color: var(--text-3); }
 .part-fn { font-size: var(--t-meta); color: var(--text-2); line-height: 1.6; }
 .part-fn h4 { margin-top: var(--s3); }

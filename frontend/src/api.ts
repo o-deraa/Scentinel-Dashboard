@@ -92,6 +92,13 @@ export const api = {
 
   channels: (id: string) => req<ChannelInspectorData>(`/devices/${id}/channels`),
   live: (id: string) => req<LiveData>(`/devices/${id}/live`),
+  // Recent stored samples for the trend chart, oldest first.
+  series: (id: string, limit = 300) => req<{
+    device_id: string;
+    samples: { at: string; seq: number; source: string;
+               readings: Record<string, number | null>;
+               quality: Record<string, { status: string }> }[];
+  }>(`/devices/${id}/series?limit=${limit}`),
 
   profileInspect: () => req<ProfileInspect>("/hardware/profile/inspect"),
   importProfile: (body: unknown) => req<{ accepted: boolean; inspect: ProfileInspect }>(

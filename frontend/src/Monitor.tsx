@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
+import { seedHistory } from "./history";
 import { AlarmPanel } from "./AlarmPanel";
 import { usePoll } from "./hooks";
 import { baselineOf, MiniSpark, SensorChart, SENSORS, useHistory, type SensorKey } from "./TrendChart";
@@ -43,6 +44,30 @@ export function Monitor({ deviceId, onSelect }: {
 
   const baseline = useMemo(() => baselineOf(history, INSTALLED_KEYS), [history]);
   const sockets = socketLabels(cfg.data ?? undefined);
+
+  // Backfill the trend from stored samples. The socket only carries what
+  // happens while this tab is open, so a reload used to start with a blank
+  // chart. The poll is slow on purpose; fresh frames still arrive over the
+  // socket as they happen.
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await api.series(deviceId, 300);
+        if (!alive) return;
+        seedHistory(deviceId, res.samples.map((s) => ({
+          t: Date.parse(s.at),
+          values: s.readings,
+          source: s.source,
+          seq: s.seq,
+          quality: s.quality,
+        })));
+      } catch { /* the chart still fills from the socket */ }
+    };
+    void load();
+    const timer = window.setInterval(load, 20000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [deviceId]);
 
   if (live.error) {
     return (

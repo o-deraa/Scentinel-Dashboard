@@ -45,23 +45,36 @@ Training opens.
   brand, status, areas. No drawer, no scrim, no hidden navigation.
 - The socket-event cell is the first thing dropped, at 1500 px.
 
-## Architecture page: 3D
+## Architecture page
 
-Real CSS 3D (`transform-style: preserve-3d`, six faces per box, one
-`rotateX/rotateZ` camera), not WebGL, not an imported image, and no new
-dependency. Two views:
+The drawing continues the login composition (`LoginArt` in `brand.tsx`): six
+sockets in a 3 x 2 array, r 23 circles, drop lines to a baseline, and the
+acquisition trace running to a verdict dot. On the Architecture page that same
+drawing is developed into a wiring diagram with 12 hotspots and live values.
 
-- **Device & sensors**: carrier board, ESP32-C3 module, two ADS1115 converters,
-  six sockets, DHT11, relay K1, pump connector. Clicking a part selects it and
-  fills the detail panel.
-- **Room placement**: wall-mounted unit, sensor inlets, a nuisance source, the
-  spray pump and its nozzle.
+- **Device & sensors** (SVG, viewBox 960 x 392): S1-S6 sockets with name,
+  channel and live millivolts; wiring to ADS1115 0x48 (A0-A3) and 0x49 (A0-A1);
+  I2C bus to the ESP32-C3 (SDA GPIO6, SCL GPIO7); DHT11 on GPIO2; relay K1 on
+  GPIO10; pump on J3; the acquisition trace along the bottom.
+- **Room placement**: wall elevation with the unit, its five inlets and DHT11,
+  an intake zone arc, a nuisance source with a plume, the spray pump and the
+  nozzle aimed at the source.
 
-Drag to orbit, arrow keys when the stage has focus. The drawing is schematic:
-positions are illustrative, and every fact (pin, ADC channel, load resistor,
-whether the channel is an SVM feature) is written in the parts list and the
-function table, not implied by the geometry. The page states that the socket to
-channel mapping is reference-derived from the EasyEDA design.
+Clicking a part in the drawing or in the parts list selects it and fills the
+detail panel. The drawing is schematic: positions are illustrative, and every
+fact (pin, ADC channel, load resistor, whether the channel is an SVM feature) is
+written in the parts list and the function table, not implied by the geometry.
+The page states that the socket to channel mapping is reference-derived from the
+EasyEDA design.
+
+## Trend chart backfill
+
+The chart used to start empty on every reload: it only ever held socket frames
+received by that tab. `GET /api/v1/devices/{id}/series?limit=300` returns the
+most recent stored samples oldest-first, and `seedHistory()` merges them into
+the same buffer the socket feeds (deduped by timestamp, capped at 600 points).
+Overview polls it on mount and every 20 s, so the graph is drawn from the first
+second after load and keeps extending live.
 
 ## Colour
 
@@ -163,9 +176,10 @@ the chart block, matching the loaded layout.
 
 - MQ-135 is not emitted by the simulator, so that module reads n/a on synthetic
   runs.
-- Chart history is the browser session; the backend serves no historical window.
-- The 3D scene is schematic and not to scale. Socket to channel assignment is
-  reference-derived; no meter measurement is recorded yet.
+- Chart history is seeded from `/series` (last 300 stored samples) and keeps
+  extending from the socket; a 15 min window clips at the 600-point cap.
+- The architecture drawing is schematic and not to scale. Socket to channel
+  assignment is reference-derived; no meter measurement is recorded yet.
 - Measurements above came from Playwright geometry and computed contrast. The
   agent doing this pass has no vision model, so no pixel judgement was made; a
   human look at the captured screenshots is still worth doing.

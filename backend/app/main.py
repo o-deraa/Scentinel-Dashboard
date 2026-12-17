@@ -492,6 +492,32 @@ def device_channels(device_id: str, db: Session = Depends(get_db)) -> dict:
     return data
 
 
+@app.get("/api/v1/devices/{device_id}/series")
+def device_series(device_id: str, limit: int = 300, db: Session = Depends(get_db)) -> dict:
+    """Recent stored samples, oldest first, for the trend chart.
+
+    The chart used to start empty on every reload and fill only from the socket.
+    This answers "what did the last few minutes look like" without shipping the
+    archive: bounded by `limit`, and the CSV endpoints remain the export path.
+    """
+    limit = max(1, min(limit, 1200))
+    rows = db.execute(
+        select(Sample).where(Sample.device_id == device_id)
+        .order_by(Sample.received_at.desc(), Sample.id.desc()).limit(limit)
+    ).scalars().all()
+    samples = []
+    for row in reversed(rows):
+        payload = row.as_dict()
+        samples.append({
+            "at": as_utc(row.received_at).isoformat(),
+            "seq": row.seq,
+            "source": row.source,
+            "readings": payload.get("readings") or {},
+            "quality": payload.get("quality") or {},
+        })
+    return {"device_id": device_id, "samples": samples}
+
+
 @app.get("/api/v1/devices/{device_id}/live")
 def live_view(device_id: str, db: Session = Depends(get_db)) -> dict:
     sample = latest_sample(db, device_id)
