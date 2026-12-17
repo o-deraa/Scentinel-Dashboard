@@ -225,7 +225,7 @@ export function App() {
         {auth.error && <p className="banner bad" role="alert" style={{ margin: "14px 28px 0" }}>{auth.error}</p>}
 
         {view === "overview" && <Monitor deviceId={deviceId} onSelect={setDeviceId} />}
-        {view === "architecture" && <Architecture deviceId={deviceId} />}
+        {view === "architecture" && <Architecture />}
         {view === "collection" && (
           <Collect deviceId={deviceId} tab={collectTab} onTab={setCollectTab}
                    selected={selected} onToggle={toggle}

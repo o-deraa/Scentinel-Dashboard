@@ -60,8 +60,11 @@ drawing is developed into a wiring diagram with 12 hotspots and live values.
   an intake zone arc, a nuisance source with a plume, the spray pump and the
   nozzle aimed at the source.
 
-Clicking a part in the drawing or in the parts list selects it and fills the
-detail panel. The drawing is schematic: positions are illustrative, and every
+The sockets show identity only (name and channel), never live millivolts: the page
+is about the hardware. Clicking any part in the drawing opens a note anchored to
+it with its usage and facts (clamped inside the drawing, flipped below near the
+top edge, closed by Escape or a click on blank space); the parts list and the
+detail panel below stay in sync with the selection. The drawing is schematic: positions are illustrative, and every
 fact (pin, ADC channel, load resistor, whether the channel is an SVM feature) is
 written in the parts list and the function table, not implied by the geometry.
 The page states that the socket to channel mapping is reference-derived from the

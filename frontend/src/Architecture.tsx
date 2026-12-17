@@ -1,12 +1,12 @@
-import { useState } from "react";
-import { api } from "./api";
-import { usePoll } from "./hooks";
+import { useEffect, useRef, useState } from "react";
 import { Info, PageHeader, Panel, Pill } from "./ui";
 import { Icon } from "./Icon";
 
 // The architecture drawing continues the login composition: six sockets in a
 // 3 x 2 array feeding a signal trace. Same visual language, but here every part
-// is a real hotspot and the socket values are live. Positions are schematic.
+// is a real hotspot: clicking one opens a note with what it does. Positions are
+// schematic, and the sockets show identity, not live millivolts, so the drawing
+// stays about the hardware.
 
 type Facts = { k: string; v: string }[];
 type Part = { id: string; label: string; sub: string; what: string; facts: Facts };
@@ -37,28 +37,30 @@ const ROOM_PARTS: Part[] = [
 const COLS = [74, 170, 266];
 const ROWS = [92, 192];
 
-function selectProps(id: string, selected: string, onSelect: (id: string) => void) {
+type Pick = (id: string, el: Element) => void;
+
+function selectProps(id: string, selected: string, onPick: Pick) {
   return {
     className: `as-part${selected === id ? " is-sel" : ""}${selected && selected !== id ? " is-dim" : ""}`,
     role: "button" as const,
     tabIndex: 0,
     "aria-label": `${id} details`,
-    onClick: () => onSelect(id),
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.key === "Enter" || e.key === " ") { onSelect(id); e.preventDefault(); }
+    onClick: (e: React.MouseEvent<SVGGElement>) => onPick(id, e.currentTarget),
+    onKeyDown: (e: React.KeyboardEvent<SVGGElement>) => {
+      if (e.key === "Enter" || e.key === " ") { onPick(id, e.currentTarget); e.preventDefault(); }
     },
   };
 }
 
-function Socket({ id, cx, cy, selected, onSelect, mv }: {
-  id: string; cx: number; cy: number; selected: string;
-  onSelect: (id: string) => void; mv: string | null;
+function Socket({ id, cx, cy, selected, onPick }: {
+  id: string; cx: number; cy: number; selected: string; onPick: Pick;
 }) {
   const empty = id === "S5";
   const meta = DEVICE_PARTS.find((p) => p.id === id)!;
   const name = meta.label.split(" · ")[1];
   return (
-    <g {...selectProps(id, selected, onSelect)}>
+    <g {...selectProps(id, selected, onPick)}>
+      <circle className="as-hit" cx={cx} cy={cy} r="30" />
       <circle cx={cx} cy={cy} r="23" fill="none"
               stroke={empty ? "#4b5058" : "var(--ember)"} strokeWidth="1.4"
               strokeOpacity={empty ? 0.9 : 0.55}
@@ -74,31 +76,20 @@ function Socket({ id, cx, cy, selected, onSelect, mv }: {
       <text className="as-id" x={cx} y={cy - 31} textAnchor="middle">{id}</text>
       <text className="as-name" x={cx} y={cy + 40} textAnchor="middle">{name}</text>
       <text className="as-sub" x={cx} y={cy + 53} textAnchor="middle">{meta.sub}</text>
-      <text className="as-val" x={cx} y={cy + 67} textAnchor="middle">
-        {empty ? "reserved" : mv ?? "-"}
-      </text>
     </g>
   );
 }
 
-function DeviceSvg({ selected, onSelect, readings }: {
-  selected: string; onSelect: (id: string) => void;
-  readings: Record<string, number | null>;
+function DeviceSvg({ selected, onPick, onDismiss }: {
+  selected: string; onPick: Pick; onDismiss: () => void;
 }) {
-  const mv = (id: string) => {
-    const sensor = DEVICE_PARTS.find((p) => p.id === id)?.label.split(" · ")[1];
-    if (!sensor || sensor === "empty") return null;
-    // "MQ-2" -> mq2_mv: the reading keys carry no hyphen.
-    const key = `${sensor.replace(/[^a-z0-9]/gi, "").toLowerCase()}_mv`;
-    const v = readings[key];
-    return v == null ? null : `${Math.round(v)} mV`;
-  };
   const socketIds = ["S1", "S2", "S3", "S4", "S5", "S6"];
   const adcInput = (i: number) => (i < 4 ? 60 + i * 26 : 196 + (i - 4) * 32);
 
   return (
     <svg className="as-svg" viewBox="0 0 960 392" role="img"
-         aria-label="Board schematic: six sensor sockets feeding two ADS1115 converters and the ESP32-C3">
+         aria-label="Board schematic: six sensor sockets feeding two ADS1115 converters and the ESP32-C3"
+         onClick={(e) => { if (!(e.target as Element).closest(".as-part")) onDismiss(); }}>
       {/* socket to converter wiring */}
       {socketIds.map((id, i) => {
         const cx = COLS[i % 3], cy = ROWS[Math.floor(i / 3)];
@@ -111,7 +102,8 @@ function DeviceSvg({ selected, onSelect, readings }: {
       })}
 
       {/* converters */}
-      <g {...selectProps("adc1", selected, onSelect)}>
+      <g {...selectProps("adc1", selected, onPick)}>
+        <rect className="as-hit" x="352" y="40" width="108" height="104" />
         <rect x="352" y="40" width="108" height="104" rx="5" fill="#14181e" stroke="var(--violet)" strokeWidth="1.2" strokeOpacity="0.6" />
         <text className="as-name" x="362" y="58">ADS1115</text>
         <text className="as-sub" x="362" y="72">0x48</text>
@@ -119,7 +111,8 @@ function DeviceSvg({ selected, onSelect, readings }: {
           <text key={a} className="as-pin" x="352" y={adcInput(i) + 3} textAnchor="end">{a}</text>
         ))}
       </g>
-      <g {...selectProps("adc2", selected, onSelect)}>
+      <g {...selectProps("adc2", selected, onPick)}>
+        <rect className="as-hit" x="352" y="176" width="108" height="80" />
         <rect x="352" y="176" width="108" height="80" rx="5" fill="#14181e" stroke="var(--violet)" strokeWidth="1.2" strokeOpacity="0.6" />
         <text className="as-name" x="362" y="194">ADS1115</text>
         <text className="as-sub" x="362" y="208">0x49</text>
@@ -134,7 +127,8 @@ function DeviceSvg({ selected, onSelect, readings }: {
       <text className="as-sub" x="466" y="232">SCL GPIO7</text>
 
       {/* MCU */}
-      <g {...selectProps("mcu", selected, onSelect)}>
+      <g {...selectProps("mcu", selected, onPick)}>
+        <rect className="as-hit" x="520" y="70" width="132" height="170" />
         <rect x="520" y="70" width="132" height="170" rx="6" fill="#14181e" stroke="var(--steel)" strokeWidth="1.2" strokeOpacity="0.65" />
         <text className="as-name" x="532" y="90">ESP32-C3</text>
         <text className="as-sub" x="532" y="104">SuperMini · Wi-Fi</text>
@@ -144,7 +138,8 @@ function DeviceSvg({ selected, onSelect, readings }: {
       </g>
 
       {/* DHT11 */}
-      <g {...selectProps("dht", selected, onSelect)}>
+      <g {...selectProps("dht", selected, onPick)}>
+        <rect className="as-hit" x="532" y="262" width="56" height="54" />
         <rect x="532" y="262" width="56" height="54" rx="5" fill="#14181e" stroke="var(--amber)" strokeWidth="1.2" strokeOpacity="0.65" />
         <text className="as-name" x="540" y="280">DHT11</text>
         <text className="as-sub" x="540" y="294">T / RH</text>
@@ -153,7 +148,8 @@ function DeviceSvg({ selected, onSelect, readings }: {
       <path d="M560 262 V241" fill="none" stroke="var(--amber)" strokeWidth="1" strokeOpacity="0.55" />
 
       {/* relay and pump */}
-      <g {...selectProps("relay", selected, onSelect)}>
+      <g {...selectProps("relay", selected, onPick)}>
+        <rect className="as-hit" x="710" y="112" width="92" height="68" />
         <rect x="710" y="112" width="92" height="68" rx="5" fill="#14181e" stroke="var(--amber)" strokeWidth="1.2" strokeOpacity="0.65" />
         <text className="as-name" x="720" y="132">Relay K1</text>
         <text className="as-sub" x="720" y="148">GPIO 10</text>
@@ -161,7 +157,8 @@ function DeviceSvg({ selected, onSelect, readings }: {
       </g>
       <path d="M652 146 H710" fill="none" stroke="var(--amber)" strokeWidth="1" strokeOpacity="0.55" />
 
-      <g {...selectProps("pump", selected, onSelect)}>
+      <g {...selectProps("pump", selected, onPick)}>
+        <rect className="as-hit" x="853" y="119" width="54" height="54" />
         <circle cx="880" cy="146" r="27" fill="none" stroke="var(--amber)" strokeWidth="1.2" strokeOpacity="0.65" />
         <text className="as-name" x="880" y="143" textAnchor="middle">Pump</text>
         <text className="as-sub" x="880" y="158" textAnchor="middle">J3</text>
@@ -172,7 +169,7 @@ function DeviceSvg({ selected, onSelect, readings }: {
       {socketIds.map((id, i) => (
         <Socket key={id} id={id}
                 cx={COLS[i % 3]} cy={ROWS[Math.floor(i / 3)]}
-                selected={selected} onSelect={onSelect} mv={mv(id)} />
+                selected={selected} onPick={onPick} />
       ))}
 
       {/* the login composition: acquisition trace through to the verdict */}
@@ -187,21 +184,24 @@ function DeviceSvg({ selected, onSelect, readings }: {
   );
 }
 
-function RoomSvg({ selected, onSelect }: {
-  selected: string; onSelect: (id: string) => void;
+function RoomSvg({ selected, onPick, onDismiss }: {
+  selected: string; onPick: Pick; onDismiss: () => void;
 }) {
   return (
     <svg className="as-svg" viewBox="0 0 960 392" role="img"
-         aria-label="Room elevation: wall-mounted unit above a nuisance source, spray pump on the floor">
+         aria-label="Room elevation: wall-mounted unit above a nuisance source, spray pump on the floor"
+         onClick={(e) => { if (!(e.target as Element).closest(".as-part")) onDismiss(); }}>
       {/* room shell */}
-      <g {...selectProps("room", selected, onSelect)}>
+      <g {...selectProps("room", selected, onPick)}>
+        <rect className="as-hit" x="60" y="40" width="600" height="290" />
         <path d="M60 40 H660 V330 H60 Z" fill="none" stroke="#2b3038" strokeWidth="1.2" />
         <line x1="24" y1="330" x2="936" y2="330" stroke="#2b3038" strokeWidth="1.2" />
         <text className="as-sub" x="70" y="60">room · schematic elevation</text>
       </g>
 
       {/* unit on the wall */}
-      <g {...selectProps("unit", selected, onSelect)}>
+      <g {...selectProps("unit", selected, onPick)}>
+        <rect className="as-hit" x="150" y="78" width="180" height="92" />
         <rect x="150" y="96" width="150" height="52" rx="4" fill="none" stroke="var(--ember)" strokeWidth="1.4" strokeOpacity="0.7" />
         <text className="as-name" x="150" y="86">Scentinel unit</text>
         <text className="as-sub" x="150" y="166">wall mount · 5 inlets + DHT11</text>
@@ -217,7 +217,8 @@ function RoomSvg({ selected, onSelect }: {
       <text className="as-sub" x="225" y="252" textAnchor="middle">intake zone</text>
 
       {/* nuisance source with plume */}
-      <g {...selectProps("source", selected, onSelect)}>
+      <g {...selectProps("source", selected, onPick)}>
+        <rect className="as-hit" x="220" y="160" width="80" height="205" />
         <rect x="230" y="304" width="52" height="18" rx="3" fill="none" stroke="var(--text-3)" strokeWidth="1.2" />
         <path d="M244 304 C232 268 262 258 248 226 C236 200 262 190 252 166"
               fill="none" stroke="var(--amber)" strokeWidth="1.2" strokeOpacity="0.6"
@@ -227,12 +228,14 @@ function RoomSvg({ selected, onSelect }: {
       </g>
 
       {/* pump and nozzle */}
-      <g {...selectProps("pump", selected, onSelect)}>
+      <g {...selectProps("pump", selected, onPick)}>
+        <rect className="as-hit" x="636" y="258" width="72" height="90" />
         <rect x="640" y="270" width="64" height="60" rx="4" fill="none" stroke="var(--amber)" strokeWidth="1.2" strokeOpacity="0.7" />
         <text className="as-name" x="672" y="264" textAnchor="middle">Spray pump</text>
         <text className="as-sub" x="672" y="348" textAnchor="middle">GPIO 10 · relay K1</text>
       </g>
-      <g {...selectProps("nozzle", selected, onSelect)}>
+      <g {...selectProps("nozzle", selected, onPick)}>
+        <rect className="as-hit" x="500" y="264" width="145" height="30" />
         <path d="M640 286 H520" fill="none" stroke="var(--amber)" strokeWidth="1.1" strokeOpacity="0.6" strokeDasharray="5 4" />
         <path d="M520 286 l-16 -6 v12 z" fill="var(--amber)" fillOpacity="0.8" />
         <text className="as-sub" x="560" y="278">nozzle aimed at the source</text>
@@ -241,12 +244,39 @@ function RoomSvg({ selected, onSelect }: {
   );
 }
 
-export function Architecture({ deviceId }: { deviceId: string }) {
+export function Architecture() {
   const [view, setView] = useState<"device" | "room">("device");
   const [selected, setSelected] = useState("mcu");
-  const live = usePoll(() => api.live(deviceId), 6000, [deviceId]);
+  const [pop, setPop] = useState<{ id: string; left: number; top: number; below: boolean } | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const parts = view === "device" ? DEVICE_PARTS : ROOM_PARTS;
   const part = parts.find((p) => p.id === selected) ?? parts[0];
+
+  const pick = (id: string, el: Element) => {
+    setSelected(id);
+    const stage = stageRef.current?.getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
+    if (!stage) return;
+    // Keep the note inside the drawing: clamp horizontally, flip below when the
+    // part sits close to the top edge.
+    const half = Math.min(170, stage.width / 2);
+    const rawTop = rect.top - stage.top;
+    setPop({
+      id,
+      left: Math.max(half, Math.min(stage.width - half, rect.left - stage.left + rect.width / 2)),
+      top: rawTop,
+      below: rawTop < 150,
+    });
+  };
+
+  // Escape closes the note, like any other popover.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setPop(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const popPart = pop ? parts.find((p) => p.id === pop.id) : null;
 
   return (
     <section className="page page--room">
@@ -258,19 +288,36 @@ export function Architecture({ deviceId }: { deviceId: string }) {
 
       <div className="arch-view">
         <div className="seg" role="group" aria-label="Architecture view" style={{ alignSelf: "start" }}>
-          <button aria-pressed={view === "device"} onClick={() => { setView("device"); setSelected("mcu"); }}>
+          <button aria-pressed={view === "device"}
+                  onClick={() => { setView("device"); setSelected("mcu"); setPop(null); }}>
             Device &amp; sensors
           </button>
-          <button aria-pressed={view === "room"} onClick={() => { setView("room"); setSelected("unit"); }}>
+          <button aria-pressed={view === "room"}
+                  onClick={() => { setView("room"); setSelected("unit"); setPop(null); }}>
             Room placement
           </button>
         </div>
 
         <div className="arch-layout">
-          <div className="arch-stage">
+          <div className="arch-stage" ref={stageRef}>
             {view === "device"
-              ? <DeviceSvg selected={selected} onSelect={setSelected} readings={live.data?.readings ?? {}} />
-              : <RoomSvg selected={selected} onSelect={setSelected} />}
+              ? <DeviceSvg selected={selected} onPick={pick} onDismiss={() => setPop(null)} />
+              : <RoomSvg selected={selected} onPick={pick} onDismiss={() => setPop(null)} />}
+
+            {pop && popPart && (
+              <div className={`as-pop${pop.below ? " is-below" : ""}`} role="dialog"
+                   aria-label={`${popPart.label} function`}
+                   style={{ left: pop.left, top: pop.top }}>
+                <button className="as-pop-x" aria-label="Close note" onClick={() => setPop(null)}>×</button>
+                <b>{popPart.label}</b>
+                <p>{popPart.what}</p>
+                <dl>
+                  {popPart.facts.map((f) => (
+                    <div key={f.k}><dt>{f.k}</dt><dd>{f.v}</dd></div>
+                  ))}
+                </dl>
+              </div>
+            )}
           </div>
 
           <Panel title="Parts" right={<span className="dim small">{parts.length}</span>}>
