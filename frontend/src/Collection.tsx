@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { usePoll } from "./hooks";
-import { baselineOf, SensorChart, useHistory, type SensorKey } from "./TrendChart";
+import { baselineOf, SensorChart, SENSORS, useHistory, type SensorKey } from "./TrendChart";
 import { INSTALLED, INSTALLED_KEYS, QUALITY_TEXT, qualityTone, socketLabels } from "./sensors";
 import { Info, PageHeader, Pill } from "./ui";
 import { Icon } from "./Icon";
@@ -54,6 +54,7 @@ export function Collection({ deviceId }: { deviceId: string }) {
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [hidden, setHidden] = useState<Set<SensorKey>>(new Set());
 
   const list = sessions.data?.sessions ?? [];
   const open = list.find((s) => s.status === "open" && s.device_id === deviceId) ?? null;
@@ -72,6 +73,12 @@ export function Collection({ deviceId }: { deviceId: string }) {
   );
   const chartPoints = open ? sessionHistory : history;
   const baseline = useMemo(() => baselineOf(chartPoints, INSTALLED_KEYS), [chartPoints]);
+  const toggleSeries = (key: SensorKey) =>
+    setHidden((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
   const sockets = socketLabels(cfg.data ?? undefined);
 
   const l = live.data;
@@ -223,6 +230,45 @@ export function Collection({ deviceId }: { deviceId: string }) {
         </div>
       )}
 
+      <div className="chart-panel">
+        <div className="chart-toolbar">
+          <span className="label">{open ? "session experiment chart" : "live telemetry, not recorded"}</span>
+          <span className="spacer" />
+          <span className="dim small">
+            {open
+              ? `${sessionHistory.length} samples since session start ${clock(Date.parse(open.started_at))}`
+              : `${history.length} samples received in this browser`}
+          </span>
+        </div>
+        <div className="chart-legend" aria-label="Chart legend">
+          <span className="legend-label">Legend</span>
+          <div className="legend-row">
+            {SENSORS.map((sr) => (
+              <button key={sr.key} className={`legend-btn ${sr.dash ? "dashline" : "plainline"}`}
+                      aria-pressed={!hidden.has(sr.key)} style={{ color: sr.color }}
+                      title={`${sr.label}: click to hide or show this line`}
+                      onClick={() => toggleSeries(sr.key)}>
+                <i />{sr.label}
+              </button>
+            ))}
+            <span className="legend-note">Y axis: millivolts (mV) · click a name to toggle its line</span>
+          </div>
+        </div>
+        <SensorChart points={chartPoints} hidden={hidden} mode="abs" windowS={null} height={260} />
+        <div className="chart-foot">
+          <span>
+            {open
+              ? "Only samples received after the session started are drawn. Pre-session frames are not part of the dataset."
+              : "Start a session to begin a separate session chart. Nothing here is stored while idle."}
+          </span>
+          <span className="baseline-note">
+            {sessionHistory.length && open
+              ? ""
+              : baseline ? `Baseline available from ${clock(baseline.t)}` : "No baseline sample in the buffer."}
+          </span>
+        </div>
+      </div>
+
       <div className="sensor-grid">
         {INSTALLED.map(({ key, label: name }) => {
           const q = l?.quality[key];
@@ -266,31 +312,6 @@ export function Collection({ deviceId }: { deviceId: string }) {
             </div>
           );
         })}
-      </div>
-
-      <div className="chart-panel">
-        <div className="chart-toolbar">
-          <span className="label">{open ? "session experiment chart" : "live telemetry, not recorded"}</span>
-          <span className="spacer" />
-          <span className="dim small">
-            {open
-              ? `${sessionHistory.length} samples since session start ${clock(Date.parse(open.started_at))}`
-              : `${history.length} samples received in this browser`}
-          </span>
-        </div>
-        <SensorChart points={chartPoints} hidden={new Set<SensorKey>()} mode="abs" windowS={null} height={260} />
-        <div className="chart-foot">
-          <span>
-            {open
-              ? "Only samples received after the session started are drawn. Pre-session frames are not part of the dataset."
-              : "Start a session to begin a separate session chart. Nothing here is stored while idle."}
-          </span>
-          <span className="baseline-note">
-            {sessionHistory.length && open
-              ? ""
-              : baseline ? `Baseline available from ${clock(baseline.t)}` : "No baseline sample in the buffer."}
-          </span>
-        </div>
       </div>
 
       {open && (
