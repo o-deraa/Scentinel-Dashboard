@@ -21,6 +21,8 @@ One row of areas, replacing the previous 232 px left rail of ten entries.
 | Overview | merged Overview + Live Monitoring: verdict band, six sensor modules, trend chart with window/scale/legend, decision + virtual alarm, fleet table | wide 1880 |
 | Architecture | 3D device and room views, parts list, sensor function table, sample-to-verdict path | room 1560 |
 | Data Collection | tabs: Recording, Datasets | room 1560 |
+
+Datasets rows carry View (a modal showing the first 100 rows in the same columns the CSV export writes), CSV download, and Delete. Delete is a two-step confirm; the backend refuses while the session is still recording or while any model lists it as training data.
 | Model Training | tabs: Train, Registry | room 1560 |
 | Alarm & Events | alarm panel, policy spec, event history | wide 1880 |
 | Settings | account, runtime, hardware profile, evidence, validation | focus 1040 |

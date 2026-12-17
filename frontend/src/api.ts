@@ -121,6 +121,12 @@ export const api = {
     `/collection/sessions/${id}/stop`, { method: "POST" }),
 
   datasets: () => req<{ datasets: DatasetRow[] }>("/datasets"),
+  previewDataset: (id: number, limit = 100, offset = 0) => req<{
+    session_id: number; label: string; phase: string; total: number;
+    columns: string[]; rows: (string | number | null)[][]; limit: number; offset: number;
+  }>(`/datasets/${id}/preview?limit=${limit}&offset=${offset}`),
+  deleteDataset: (id: number) => req<{ deleted: boolean; session_id: number; samples_deleted: number }>(
+    `/datasets/${id}`, { method: "DELETE" }),
   downloadDatasetCsv: (id: number) => download(`/datasets/${id}/csv`,
                                                `dataset_session_${id}.csv`),
 

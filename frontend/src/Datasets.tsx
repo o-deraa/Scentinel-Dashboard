@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "./api";
 import { usePoll } from "./hooks";
 import type { DatasetRow } from "./types";
@@ -15,6 +15,15 @@ function eligibility(r: DatasetRow): { text: string; tone: "ok" | "warn" | "bad"
   return { text: "review source", tone: "warn" };
 }
 
+// Columns shown in the in-browser viewer. The CSV export has more (raw counts
+// and every status column); these are the ones an operator reads.
+const VIEW_COLUMNS = [
+  "received_at", "seq", "mq2_mv", "mq5_mv", "mq7_mv", "mq8_mv",
+  "temperature_c", "humidity_rh", "pump_state",
+];
+
+type Preview = Awaited<ReturnType<typeof api.previewDataset>>;
+
 export function Datasets({ selected, onToggle, onNavigate }: {
   selected: number[];
   onToggle: (id: number) => void;
@@ -22,12 +31,47 @@ export function Datasets({ selected, onToggle, onNavigate }: {
 }) {
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [syntheticNote, setSyntheticNote] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ sid: number; data: Preview } | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  const [busyDelete, setBusyDelete] = useState<number | null>(null);
   const { data, error } = usePoll(() => api.datasets(), 3000);
   const slow = useSlow(2500);
+
+  useEffect(() => {
+    if (!preview) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setPreview(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [preview]);
 
   const downloadCsv = async (id: number) => {
     try { setDownloadError(null); await api.downloadDatasetCsv(id); }
     catch (e) { setDownloadError(e instanceof Error ? e.message : "download failed"); }
+  };
+
+  const openViewer = async (id: number) => {
+    try {
+      setPreviewError(null);
+      const res = await api.previewDataset(id, 100, 0);
+      setPreview({ sid: id, data: res });
+    } catch (e) {
+      setPreviewError(e instanceof Error ? e.message : "could not load the CSV preview");
+    }
+  };
+
+  const removeDataset = async (id: number) => {
+    setBusyDelete(id);
+    try {
+      setPreviewError(null);
+      await api.deleteDataset(id);
+      if (selected.includes(id)) onToggle(id);
+      setConfirmDelete(null);
+    } catch (e) {
+      setPreviewError(e instanceof Error ? e.message : "delete failed");
+    } finally {
+      setBusyDelete(null);
+    }
   };
 
   if (error) {
@@ -69,6 +113,10 @@ export function Datasets({ selected, onToggle, onNavigate }: {
     }
   };
 
+  const viewIndex = preview
+    ? VIEW_COLUMNS.map((c) => preview.data.columns.indexOf(c))
+    : [];
+
   return (
     <section className="page page--wide">
       <PageHeader
@@ -86,6 +134,7 @@ export function Datasets({ selected, onToggle, onNavigate }: {
       />
 
       {downloadError && <p className="banner bad" role="alert">{downloadError}</p>}
+      {previewError && <p className="banner bad" role="alert">{previewError}</p>}
       {syntheticNote && <p className="banner warn" role="note">{syntheticNote}</p>}
 
       <Panel title="Recorded sessions"
@@ -100,6 +149,7 @@ export function Datasets({ selected, onToggle, onNavigate }: {
             {rows.map((r) => {
               const isSelected = selected.includes(r.session_id);
               const e = eligibility(r);
+              const confirming = confirmDelete === r.session_id;
               return (
                 <div className={`dataset-row${isSelected ? " selected" : ""}`} key={r.session_id}>
                   <input type="checkbox" checked={isSelected} disabled={r.status !== "closed"}
@@ -120,9 +170,35 @@ export function Datasets({ selected, onToggle, onNavigate }: {
                     <Pill tone={r.sources.includes("physical") ? "ok" : "cyan"}>
                       {r.sources.join(" + ") || "no samples"}
                     </Pill>
-                    <button onClick={() => downloadCsv(r.session_id)} aria-label={`download session ${r.session_id} as CSV`}>
-                      <Icon name="datasets" size={14} /> CSV
-                    </button>
+                    {confirming ? (
+                      <>
+                        <span className="dim small">
+                          Delete #{r.session_id} and {r.samples} samples?
+                        </span>
+                        <button className="danger" disabled={busyDelete === r.session_id}
+                                onClick={() => void removeDataset(r.session_id)}>
+                          {busyDelete === r.session_id ? "deleting" : "Confirm delete"}
+                        </button>
+                        <button onClick={() => setConfirmDelete(null)}>Cancel</button>
+                      </>
+                    ) : (
+                      <>
+                        <button onClick={() => void openViewer(r.session_id)}
+                                aria-label={`view session ${r.session_id} CSV`}>
+                          <Icon name="overview" size={14} /> View
+                        </button>
+                        <button onClick={() => downloadCsv(r.session_id)}
+                                aria-label={`download session ${r.session_id} as CSV`}>
+                          <Icon name="datasets" size={14} /> CSV
+                        </button>
+                        <button className="danger" disabled={r.status === "open"}
+                                title={r.status === "open" ? "stop the session before deleting it" : undefined}
+                                onClick={() => setConfirmDelete(r.session_id)}
+                                aria-label={`delete session ${r.session_id}`}>
+                          Delete
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               );
@@ -135,6 +211,46 @@ export function Datasets({ selected, onToggle, onNavigate }: {
           label typed by the operator.
         </Info>
       </Panel>
+
+      {preview && (
+        <div className="modal-scrim" role="presentation" onClick={() => setPreview(null)}>
+          <div className="modal" role="dialog" aria-modal="true"
+               aria-label={`CSV preview, session ${preview.sid}`}
+               onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <div>
+                <b>session #{preview.sid} · {preview.data.label} / {preview.data.phase}</b>
+                <div className="dim small">
+                  {preview.data.total} rows · showing {preview.data.rows.length} · same rows the CSV export writes
+                </div>
+              </div>
+              <button onClick={() => setPreview(null)}>Close</button>
+            </div>
+            <div className="modal-body table-wrap">
+              {preview.data.rows.length === 0 ? (
+                <p className="dim small">This session has no stored samples.</p>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>{VIEW_COLUMNS.map((c) => <th key={c}>{c}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {preview.data.rows.map((row, i) => (
+                      <tr key={i}>
+                        {viewIndex.map((vi, j) => (
+                          <td key={j} className="mono">
+                            {vi < 0 || row[vi] == null ? "-" : String(row[vi]).slice(0, 19).replace("T", " ")}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

@@ -225,27 +225,24 @@ details.inline-note p { color: var(--text-3); font-size: var(--t-label); margin:
 .as-part.is-dim { opacity: 0.38; }
 .as-part.is-sel > rect, .as-part.is-sel > circle:first-child { stroke-width: 2; }
 .as-part.is-sel .as-name { fill: var(--ember); }
-/* The note that opens when a part is clicked: usage and function, anchored to
-   the part and clamped inside the drawing. */
+/* The note that opens on hover: it sits beside the part, never on top of it.
+   right/left are vertically centred on the part; above/below are centred on it. */
 .as-pop {
   position: absolute; z-index: 4; width: min(320px, calc(100% - 16px));
-  transform: translate(-50%, calc(-100% - 12px));
+  max-height: calc(100% - 16px); overflow: auto;
   background: var(--elevated); border: 1px solid var(--border); border-radius: var(--r);
   padding: var(--s3) var(--s4); font-size: var(--t-meta); color: var(--text-2);
   line-height: 1.55;
 }
-.as-pop.is-below { transform: translate(-50%, 12px); }
+.as-pop.is-right, .as-pop.is-left { transform: translateY(-50%); }
+.as-pop.is-above { transform: translate(-50%, -100%); }
+.as-pop.is-below { transform: translate(-50%, 0); }
 .as-pop b { display: block; font-family: var(--mono); font-size: var(--t-meta); color: var(--text); margin-bottom: 4px; }
 .as-pop p { margin: 0 0 var(--s2); }
 .as-pop dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 2px var(--s3); }
 .as-pop dl > div { display: contents; }
 .as-pop dt { font-family: var(--mono); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-3); }
 .as-pop dd { margin: 0; font-family: var(--mono); font-size: var(--t-label); color: var(--text); }
-.as-pop-x {
-  position: absolute; top: 4px; right: 6px; background: none; border: 0;
-  padding: 2px 5px; color: var(--text-3); font-size: 14px; line-height: 1;
-}
-.as-pop-x:hover { color: var(--text); background: none; border: 0; }
 .part-list { display: grid; gap: 0; }
 .part-btn {
   display: grid; grid-template-columns: minmax(0, 1fr) auto;

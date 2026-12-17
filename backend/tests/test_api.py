@@ -429,3 +429,37 @@ def test_series_limit_is_bounded(client, headers):
     assert post(client, headers, payload(seq=1, device=dev)).status_code in (200, 201)
     body = client.get(f"/api/v1/devices/{dev}/series?limit=99999").json()
     assert len(body["samples"]) <= 1200
+
+
+# ------------------------------------------------------ dataset view/delete --
+
+
+def test_dataset_preview_pages_the_same_rows_as_csv(client, headers):
+    sid = _collect(client, headers, "prev-1", "dupa",
+                   {"mq2": 500, "mq5": 600, "mq7": 700, "mq8": 800}, n=4)
+    full = client.get(f"/api/v1/datasets/{sid}/preview?limit=500").json()
+    assert full["total"] == len(full["rows"]) >= 4
+    assert "mq2_mv" in full["columns"] and "received_at" in full["columns"]
+    assert full["label"] == "dupa" and full["phase"] == "exposure"
+    page = client.get(f"/api/v1/datasets/{sid}/preview?limit=2&offset=1").json()
+    assert len(page["rows"]) == 2
+    assert page["rows"][0] == full["rows"][1]
+    assert client.get("/api/v1/datasets/999999/preview").status_code == 404
+
+
+def test_delete_dataset_removes_samples_and_refuses_open_or_unknown(client, headers):
+    sid = _collect(client, headers, "del-1", "dupa",
+                   {"mq2": 500, "mq5": 600, "mq7": 700, "mq8": 800}, n=3)
+    r = client.delete(f"/api/v1/datasets/{sid}")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["deleted"] is True and body["samples_deleted"] >= 3
+    ids = [d["session_id"] for d in client.get("/api/v1/datasets").json()["datasets"]]
+    assert sid not in ids
+    assert client.delete(f"/api/v1/datasets/{sid}").status_code == 404
+
+    post(client, headers, payload(1, device="del-2"))
+    open_sid = client.post("/api/v1/collection/sessions",
+                           json={"device_id": "del-2", "label": "dupa", "phase": "exposure"}).json()["id"]
+    assert client.delete(f"/api/v1/datasets/{open_sid}").status_code == 409
+    client.post(f"/api/v1/collection/sessions/{open_sid}/stop")

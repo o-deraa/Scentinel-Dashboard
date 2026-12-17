@@ -19,7 +19,7 @@ from fastapi import (Depends, FastAPI, Header, HTTPException, Path, Query, Reque
                      WebSocket, WebSocketDisconnect)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .alarm import (PolicyError, acknowledge, evaluate, events_for, load_policy,
@@ -766,11 +766,7 @@ DATASET_COLUMNS = ["received_at", "device_id", "boot_id", "seq", "source", "sess
                    "temperature_c_status", "humidity_rh_status", "pump_state"]
 
 
-@app.get("/api/v1/datasets/{session_id}/csv")
-def dataset_csv(session_id: int, db: Session = Depends(get_db)) -> Response:
-    s = db.get(CollectionSession, session_id)
-    if s is None:
-        raise HTTPException(status_code=404, detail="unknown session")
+def _dataset_rows(db: Session, session_id: int) -> list[list]:
     rows = []
     for sample in _session_samples(db, session_id):
         p = sample.as_dict()
@@ -786,9 +782,62 @@ def dataset_csv(session_id: int, db: Session = Depends(get_db)) -> Response:
                      (q.get("temperature_c") or {}).get("status"),
                      (q.get("humidity_rh") or {}).get("status"),
                      pump.get("state")])
-    return Response(csv_bytes(DATASET_COLUMNS, rows), media_type="text/csv",
+    return rows
+
+
+@app.get("/api/v1/datasets/{session_id}/csv")
+def dataset_csv(session_id: int, db: Session = Depends(get_db)) -> Response:
+    s = db.get(CollectionSession, session_id)
+    if s is None:
+        raise HTTPException(status_code=404, detail="unknown session")
+    return Response(csv_bytes(DATASET_COLUMNS, _dataset_rows(db, session_id)), media_type="text/csv",
                     headers={"Content-Disposition":
                              f'attachment; filename="dataset_session_{session_id}.csv"'})
+
+
+@app.get("/api/v1/datasets/{session_id}/preview")
+def dataset_preview(session_id: int, limit: int = 100, offset: int = 0,
+                    db: Session = Depends(get_db)) -> dict:
+    """A page of the same rows the CSV export writes, for the in-browser viewer."""
+    s = db.get(CollectionSession, session_id)
+    if s is None:
+        raise HTTPException(status_code=404, detail="unknown session")
+    limit = max(1, min(limit, 500))
+    offset = max(0, offset)
+    rows = _dataset_rows(db, session_id)
+    return {"session_id": session_id, "label": s.label, "phase": s.phase,
+            "total": len(rows), "limit": limit, "offset": offset,
+            "columns": DATASET_COLUMNS, "rows": rows[offset:offset + limit]}
+
+
+@app.delete("/api/v1/datasets/{session_id}")
+def delete_dataset(session_id: int, db: Session = Depends(get_db),
+                   _: User = Depends(require_user)) -> dict:
+    """Delete a session and its stored samples.
+
+    Refused while the session is still recording, and refused when any model
+    lists it as training data: a model is a claim about a dataset, so the
+    dataset it was fitted on cannot silently disappear underneath it.
+    """
+    s = db.get(CollectionSession, session_id)
+    if s is None:
+        raise HTTPException(status_code=404, detail="unknown session")
+    if s.status == "open":
+        raise HTTPException(status_code=409, detail="stop the session before deleting it")
+    for m in db.execute(select(Model)).scalars().all():
+        try:
+            ids = json.loads(m.session_ids_json or "[]")
+        except ValueError:
+            ids = []
+        if session_id in ids:
+            raise HTTPException(status_code=409,
+                                detail=f"session {session_id} is training data for model #{m.id}")
+    deleted = db.execute(delete(Sample).where(Sample.session_id == session_id)).rowcount
+    db.delete(s)
+    _event(db, s.device_id, "dataset", {"kind": "deleted", "session_id": session_id,
+                                        "samples": int(deleted or 0)})
+    db.commit()
+    return {"deleted": True, "session_id": session_id, "samples_deleted": int(deleted or 0)}
 
 
 # ----------------------------------------------------------------- training ---
