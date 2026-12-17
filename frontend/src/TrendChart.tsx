@@ -6,11 +6,11 @@ export type SensorKey = "mq2_mv" | "mq5_mv" | "mq7_mv" | "mq8_mv" | "mq135_mv";
 // Identity colours only. None of them encode health or danger; the quality of a
 // reading is stated in text, never by the colour of its line.
 export const SENSORS: { key: SensorKey; label: string; color: string; dash?: string }[] = [
-  { key: "mq2_mv", label: "MQ-2", color: "#67e8f9" },
-  { key: "mq5_mv", label: "MQ-5", color: "#a78bfa" },
-  { key: "mq7_mv", label: "MQ-7", color: "#e879f9", dash: "7 5" },
-  { key: "mq8_mv", label: "MQ-8", color: "#7dd3fc", dash: "2 4" },
-  { key: "mq135_mv", label: "MQ-135", color: "#d4d4d8" },
+  { key: "mq2_mv", label: "MQ-2", color: "#ff7a45" },
+  { key: "mq5_mv", label: "MQ-5", color: "#ffd166" },
+  { key: "mq7_mv", label: "MQ-7", color: "#7dd3fc", dash: "7 5" },
+  { key: "mq8_mv", label: "MQ-8", color: "#a78bfa", dash: "2 4" },
+  { key: "mq135_mv", label: "MQ-135", color: "#9aa0a6" },
 ];
 
 export function useHistory(deviceId: string): Point[] {

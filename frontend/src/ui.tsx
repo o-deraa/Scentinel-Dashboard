@@ -93,7 +93,7 @@ export function ErrorNote({ what, message }: { what: string; message: string }) 
 }
 
 export function Pill({ tone, children }: {
-  tone: "ok" | "warn" | "bad" | "neut" | "cyan" | "purple"; children: ReactNode;
+  tone: "ok" | "warn" | "bad" | "neut" | "cyan" | "purple" | "ember" | "violet"; children: ReactNode;
 }) {
   return <span className={`pill pill-${tone}`}>{children}</span>;
 }

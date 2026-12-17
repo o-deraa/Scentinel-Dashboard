@@ -4,9 +4,9 @@ import { AlarmPanel } from "./AlarmPanel";
 import { usePoll } from "./hooks";
 import { baselineOf, MiniSpark, SensorChart, SENSORS, useHistory, type SensorKey } from "./TrendChart";
 import { INSTALLED, INSTALLED_KEYS, QUALITY_TEXT, qualityTone, socketLabels } from "./sensors";
-import { Info, PageHeader, Panel, Pill } from "./ui";
+import { Empty, Info, PageHeader, Panel, Pill, Spec } from "./ui";
 import { Icon } from "./Icon";
-import { LoadingHead, SkeletonChart, SkeletonTiles, SlowNote, useSlow } from "./loading";
+import { SkeletonChart, SkeletonTiles, SlowNote, useSlow } from "./loading";
 import { ago } from "./time";
 
 const PREDICTION_TEXT: Record<string, string> = {
@@ -23,11 +23,20 @@ const WINDOWS: { label: string; value: number | null }[] = [
   { label: "session", value: null },
 ];
 
-export function Live({ deviceId }: { deviceId: string }) {
-  const { data, error } = usePoll(() => api.live(deviceId), 3000, [deviceId]);
+// Overview and Live Monitoring were two screens describing one situation. They
+// are one page now: verdict first, then the readings that produced it, then the
+// decision and the alarm, then the fleet.
+export function Monitor({ deviceId, onSelect }: {
+  deviceId: string;
+  onSelect?: (id: string) => void;
+}) {
+  const live = usePoll(() => api.live(deviceId), 3000, [deviceId]);
   const cfg = usePoll(() => api.config(), 20000);
+  const devices = usePoll(() => api.devices(), 12000);
+  const models = usePoll(() => api.models(), 20000);
   const history = useHistory(deviceId);
   const slow = useSlow(2500, deviceId);
+
   const [windowS, setWindowS] = useState<number | null>(300);
   const [mode, setMode] = useState<"abs" | "delta">("abs");
   const [hidden, setHidden] = useState<Set<SensorKey>>(new Set());
@@ -35,39 +44,50 @@ export function Live({ deviceId }: { deviceId: string }) {
   const baseline = useMemo(() => baselineOf(history, INSTALLED_KEYS), [history]);
   const sockets = socketLabels(cfg.data ?? undefined);
 
-  if (error) {
+  if (live.error) {
     return (
       <section className="page page--wide">
-        <PageHeader title="Live Monitoring" right={<Pill tone="bad">unavailable</Pill>} />
+        <PageHeader title="Overview" right={<Pill tone="bad">unavailable</Pill>} />
         <div className="empty">
           <b>Nothing to show for {deviceId}</b>
           This device has no stored telemetry, or the request was rejected.
-          <p className="error" role="alert" style={{ marginTop: 10 }}>{error}</p>
+          <p className="error" role="alert" style={{ marginTop: 10 }}>{live.error}</p>
         </div>
       </section>
     );
   }
 
+  const data = live.data;
   if (!data) {
     return (
       <section className="page page--wide" aria-busy="true">
-        <LoadingHead title="Live Monitoring" label="Loading live telemetry"
-                     sub="Fetching the latest sample, acquisition quality and detection state." />
+        <PageHeader title="Overview" right={<Pill tone="warn">loading</Pill>} />
         <SkeletonTiles n={5} min={190} />
         <SkeletonChart height={260} />
-        <div className="grid-2">
-          <div className="sk-tile"><span className="sk-label">decision</span><SkeletonChart height={90} /></div>
-          <div className="sk-tile"><span className="sk-label">virtual alarm</span><SkeletonChart height={90} /></div>
-        </div>
         {slow && <SlowNote>Still loading. The device may be offline or sending delayed telemetry.</SlowNote>}
       </section>
     );
   }
 
+  const activeModel = models.data?.models.find((m) => m.active) ?? null;
   const synthetic = data.source === "synthetic";
+  const alarmState = data.alarm.state;
+  const populated = INSTALLED.filter((s) => !s.note.includes("not in classifier"));
+  const okNow = INSTALLED.filter((s) => data.quality[s.key]?.status === "ok").length;
+  const stateClass = alarmState === "ALARM" ? "is-alarm" : alarmState === "QUIET" ? "" : "is-unknown";
+  const stateTone = alarmState === "ALARM" ? "v-alarm" : alarmState === "QUIET" ? "v-quiet" : "v-unknown";
+  const stateNote = alarmState === "ALARM"
+    ? "The active model put this sample in a fire class. Alarm actuation is virtual; no siren is wired."
+    : alarmState === "QUIET"
+      ? "This sample was classified as a quiet class. A quiet verdict is not a false-alarm certificate."
+      : activeModel
+        ? "No usable prediction for the latest sample. Unknown is not safe."
+        : "No model active. Train one to get detection states.";
   const predictionText = data.prediction.status === "ready"
     ? data.prediction.label ?? "classified"
     : PREDICTION_TEXT[data.prediction.status] ?? data.prediction.status;
+  const fleet = devices.data?.devices ?? [];
+
   const toggle = (key: SensorKey) => {
     setHidden((prev) => {
       const next = new Set(prev);
@@ -78,30 +98,37 @@ export function Live({ deviceId }: { deviceId: string }) {
 
   return (
     <section className="page page--wide">
-      <PageHeader
-        title="Live Monitoring"
-        sub={<>
-          <span className="mono">{data.device_id}</span> / sample {ago(data.sample_age_s * 1000)}
-          {data.session ? <> / collecting {data.session.label}</> : null}
-        </>}
-        right={
-          <div className="inline">
-            {data.stale ? <Pill tone="warn">stale</Pill> : <Pill tone="ok">fresh</Pill>}
-            <Pill tone={synthetic ? "cyan" : "neut"}>{synthetic ? "simulated" : "physical"}</Pill>
+      <div className={`verdict-band ${stateClass}`}>
+        <div>
+          <div className="verdict-id">
+            <span className="label">device</span>
+            <h1 className="mono">{data.device_id}</h1>
+            {data.stale ? <Pill tone="warn">stale</Pill> : <Pill tone="ok">receiving</Pill>}
+            <Pill tone={synthetic ? "ember" : "neut"}>{synthetic ? "simulated" : "physical"}</Pill>
+            {data.session && <Pill tone="warn">recording {data.session.label}</Pill>}
           </div>
-        }
-      />
+          <p className={`verdict-state ${stateTone}`}>{alarmState}</p>
+          <p className="verdict-note">{stateNote}</p>
+          {data.stale && (
+            <p className="banner warn" role="alert" style={{ marginTop: 12, marginBottom: 0 }}>
+              Detection suspended. The readings below are the last received sample, not current air.
+            </p>
+          )}
+        </div>
 
-      {synthetic && (
-        <p className="banner" role="note">
-          Simulated sample. Values are generated, not measured. Decisions here test the pipeline.
-        </p>
-      )}
-      {data.stale && (
-        <p className="banner warn" role="alert">
-          Detection suspended. The readings below are the last received sample, not current air.
-        </p>
-      )}
+        <div className="verdict-side">
+          <Spec items={[
+            { k: "Sensors ok", v: `${okNow}/${INSTALLED.length}`, big: true },
+            { k: "Sample age", v: ago(data.sample_age_s * 1000), big: false },
+            { k: "Model", v: activeModel ? `#${activeModel.id}` : "none", big: false },
+            { k: "Pump (GPIO10)", v: (data.pump?.reported_state ?? data.pump?.desired_state ?? "off").toUpperCase(), big: false },
+          ]} />
+          <div className="dim small">
+            {cfg.data?.profile_id ?? "profile unavailable"} /{" "}
+            {cfg.data?.profile_verified ? "verified" : "unverified mapping"}
+          </div>
+        </div>
+      </div>
 
       <div className="sensor-grid">
         {INSTALLED.map(({ key, label, note }) => {
@@ -123,7 +150,9 @@ export function Live({ deviceId }: { deviceId: string }) {
               <div className="sensor-value">
                 {v == null ? "n/a" : Math.round(v)}<span className="unit">mV</span>
               </div>
-              <div className="sensor-raw mono">raw {q?.raw ?? "-"} / age {q?.age_ms == null ? "-" : `${q.age_ms} ms`}</div>
+              <div className="sensor-raw mono">
+                {note} / raw {q?.raw ?? "-"}
+              </div>
               <MiniSpark points={history} sensor={key} />
               <div className="sensor-delta mono">
                 {delta == null ? (note.includes("monitoring") ? "monitoring only" : "no baseline")
@@ -153,7 +182,7 @@ export function Live({ deviceId }: { deviceId: string }) {
                 {v == null ? "n/a" : v.toFixed(1)}<span className="unit">{unit}</span>
               </div>
               <div className="sensor-raw mono">age {q?.age_ms == null ? "-" : `${q.age_ms} ms`}</div>
-              <div className="sensor-delta mono">SVM environment feature</div>
+              <div className="sensor-delta mono">environment feature for the classifier</div>
             </article>
           );
         })}
@@ -201,7 +230,7 @@ export function Live({ deviceId }: { deviceId: string }) {
       </div>
 
       <div className="detect">
-        <Panel title="Decision" className="detect-card">
+        <Panel title="Decision">
           <p className={`verdict ${data.decision === "ALARM" ? "v-alarm" : data.decision === "QUIET" ? "v-quiet" : "v-none"}`}>
             {data.decision === "ALARM" ? "Alarm class"
               : data.decision === "QUIET" ? "Quiet class" : "No verdict"}
@@ -211,7 +240,7 @@ export function Live({ deviceId }: { deviceId: string }) {
             <dd>{data.active_model ? `#${data.active_model.id} ${data.active_model.name}` : "none active"}</dd>
             <dt>Prediction</dt>
             <dd>{data.prediction.status === "ready"
-              ? <Pill tone="purple">{predictionText}</Pill>
+              ? <Pill tone="violet">{predictionText}</Pill>
               : <Pill tone="warn">{predictionText}</Pill>}</dd>
             <dt>Pump (GPIO{data.pump?.gpio ?? 10})</dt>
             <dd>
@@ -230,6 +259,41 @@ export function Live({ deviceId }: { deviceId: string }) {
 
         <div><AlarmPanel deviceId={deviceId} alarm={data.alarm} /></div>
       </div>
+
+      <Panel title="Device fleet" right={<span className="dim small">{fleet.length} in fleet</span>}>
+        {fleet.length === 0 ? (
+          <Empty title="No device has sent telemetry">
+            Start the simulator or connect the board to populate the fleet.
+          </Empty>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Device</th><th>Source</th><th className="num">Samples</th>
+                  <th>Last seen</th><th>Profile</th><th />
+                </tr>
+              </thead>
+              <tbody>
+                {fleet.map((d) => (
+                  <tr key={d.device_id}>
+                    <td className="mono">{d.device_id}</td>
+                    <td><Pill tone={d.last_source === "physical" ? "ok" : "ember"}>{d.last_source}</Pill></td>
+                    <td className="mono num">{d.samples}</td>
+                    <td className="mono small">{ago(Date.now() - Date.parse(d.last_seen))}</td>
+                    <td className="mono small">{d.hardware_profile}</td>
+                    <td style={{ textAlign: "right" }}>
+                      {onSelect && d.device_id !== deviceId
+                        ? <button onClick={() => onSelect(d.device_id)}>Select</button>
+                        : <span className="dim small">selected</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
 
       <details className="tech">
         <summary><Icon name="diagnostics" size={15} /> Technical details</summary>
@@ -251,6 +315,10 @@ export function Live({ deviceId }: { deviceId: string }) {
             GPIO {data.pump?.gpio ?? 10} ({(data.pump?.active_level ?? "high").toUpperCase()}) / desired {data.pump?.desired_state ?? "off"} / reported {data.pump?.reported_state ?? "unknown"} / {data.pump?.reason ?? "-"}
           </dd>
         </dl>
+        <p className="footnote">
+          The three sensors the classifier uses most are MQ-2 (smoke, LPG), MQ-5 (natural gas) and MQ-7
+          (carbon monoxide). MQ-135 is recorded but stays out of the feature set.
+        </p>
       </details>
     </section>
   );

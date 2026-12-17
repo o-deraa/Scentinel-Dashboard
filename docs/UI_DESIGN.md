@@ -5,37 +5,98 @@ running interface does not belong here.
 
 ## Concept
 
-A precision instrument console for an electronic nose. One focal element per
-screen, hairline structure instead of a wall of boxes, and colour only where a
-state needs it. Typography, composition and data density carry the identity; no
-decorative graphics.
+A fire-command console for an electronic nose. Six areas on one top bar, one
+focal element per screen, hairline structure instead of a wall of boxes, and
+colour reserved for state. Red is a signal, not a theme: it appears only for an
+active alarm or a sensor fault. The project exists to separate a real fire
+signature from a nuisance source (cooking, steam, dust), and the interface is
+built around that claim: verdict first, evidence second.
 
-## Desktop scaling, what was actually wrong
+## Navigation map
 
-Three causes, all in the layout rather than in taste:
+One row of areas, replacing the previous 232 px left rail of ten entries.
 
-1. The content column was capped at 1360 px inside a 208 px rail and pinned to the
-   left edge, so a 1920 or 2560 screen carried 300 to 900 px of dead gutter on the
-   right. That is why 125% zoom felt better: zoom made the column fill more of the
-   eye, not more of the layout.
-2. Every size was a fixed px value tuned on a 1440 laptop. On a 2560 monitor the
-   same 14 px body and 10 px labels render physically smaller.
-3. Every section was the same card: same surface, radius and padding. A screen
-   could not express hierarchy no matter how wide it got.
+| Area | Contains | Width track |
+|---|---|---|
+| Overview | merged Overview + Live Monitoring: verdict band, six sensor modules, trend chart with window/scale/legend, decision + virtual alarm, fleet table | wide 1880 |
+| Architecture | 3D device and room views, parts list, sensor function table, sample-to-verdict path | room 1560 |
+| Data Collection | tabs: Recording, Datasets | room 1560 |
+| Model Training | tabs: Train, Registry | room 1560 |
+| Alarm & Events | alarm panel, policy spec, event history | wide 1880 |
+| Settings | account, runtime, hardware profile, evidence, validation | focus 1040 |
 
-Fixes: three page widths, centred, with fluid bounded type. No `zoom`, no
-`transform: scale`.
+Dropped from navigation in this pass: Diagnostics, Sensor Testing, and Model
+Registry as a top-level destination. `ChannelInspector.tsx` and
+`ResponseTest.tsx` remain in the repository and are no longer routed; the
+registry is now the second tab of Model Training. Dataset selection lives in
+`App`, so a dataset ticked in Data Collection is already selected when Model
+Training opens.
 
-## Width tracks
+## Shell
 
-- `page--wide` 1880 px: Overview, Live Monitoring, Diagnostics, Data Collection,
-  Datasets, Model Registry, Alarm & Events.
-- `page--room` 1560 px: Sensor Testing.
-- `page--focus` 1040 px: SVM Training, Settings.
+- `.topbar` is sticky, 60 px at 1920, with the brand mark, the six areas, then
+  the device selector and three status cells (API, socket, telemetry age) plus
+  the account.
+- An open socket is not hardware freshness, so API, socket and telemetry stay
+  three separate cells. Telemetry age comes from the device list `last_seen` and
+  reads as prose ("12 seconds ago").
+- Between 1500 px and 980 px the bar is deliberately two rows: brand and status
+  first, the six areas on their own scrollable line. Below 980 px it is three:
+  brand, status, areas. No drawer, no scrim, no hidden navigation.
+- The socket-event cell is the first thing dropped, at 1500 px.
 
-All are centred with `margin-inline: auto`, so leftover space is symmetric rather
-than dumped on the right. Measured right gap at 1920: 0 px. At 2560: 224 px on
-each side of a 1880 track, a deliberate cap rather than an accident.
+## Architecture page: 3D
+
+Real CSS 3D (`transform-style: preserve-3d`, six faces per box, one
+`rotateX/rotateZ` camera), not WebGL, not an imported image, and no new
+dependency. Two views:
+
+- **Device & sensors**: carrier board, ESP32-C3 module, two ADS1115 converters,
+  six sockets, DHT11, relay K1, pump connector. Clicking a part selects it and
+  fills the detail panel.
+- **Room placement**: wall-mounted unit, sensor inlets, a nuisance source, the
+  spray pump and its nozzle.
+
+Drag to orbit, arrow keys when the stage has focus. The drawing is schematic:
+positions are illustrative, and every fact (pin, ADC channel, load resistor,
+whether the channel is an SVM feature) is written in the parts list and the
+function table, not implied by the geometry. The page states that the socket to
+channel mapping is reference-derived from the EasyEDA design.
+
+## Colour
+
+| Token | Value | Role |
+|---|---|---|
+| canvas / topbar | `#08090B` / `#0B0D10` | page and bar |
+| surface / elevated | `#111418` / `#191D23` | panels, inputs |
+| border / border-soft | `#2A2F37` / `#1F242B` | hairlines |
+| text / text-2 / text-3 | `#F2F3F5` / `#B0B4BB` / `#8B9099` | primary, secondary, labels |
+| ember | `#FF7A45` | working accent: brand, active control, active tab, links |
+| amber | `#FFB020` | degraded, warming, pending, stale, recording |
+| red | `#FF5A5F` | active alarm and sensor fault only |
+| green | `#4ADE80` | quiet verdict, sensor ok |
+| violet | `#A78BFA` | model output, prediction chips |
+| steel | `#7DD3FC` | second data series, model adapters |
+
+Recording is amber, not red. Red is shared by the alarm and by sensor faults and
+by nothing else, so a routine recording never reads as a failure.
+
+Chart series (identity only, never health): MQ-2 `#FF7A45`, MQ-5 `#FFD166`,
+MQ-7 `#7DD3FC` (dashed), MQ-8 `#A78BFA` (dotted), MQ-135 `#9AA0A6`.
+
+Measured contrast on the rendered surfaces:
+
+| Pair | Ratio |
+|---|---|
+| text on canvas | 17.94:1 |
+| text on surface | 16.63:1 |
+| text-2 on surface | 8.88:1 |
+| text-3 on surface | 5.76:1 |
+| ember on surface | 7.14:1 |
+| red on surface | 6.05:1 |
+| amber on surface | 10.10:1 |
+| green on surface | 10.60:1 |
+| primary button text on ember | 7.49:1 |
 
 ## Typography
 
@@ -43,131 +104,68 @@ Fluid and bounded, not viewport-proportional:
 
 | Token | Value | Role |
 |---|---|---|
-| `t-hero` | `clamp(40px, 1.4vw + 22px, 60px)` | detection state |
-| `t-page` | `clamp(26px, 0.7vw + 18px, 38px)` | page titles |
-| `t-section` | `clamp(16px, 0.25vw + 13px, 19px)` | section headings |
-| `t-reading` | `clamp(30px, 1.5vw + 9px, 46px)` | sensor readings |
-| `t-metric` | `clamp(20px, 0.5vw + 12px, 28px)` | secondary metrics |
+| `t-verdict` | `clamp(38px, 2.2vw + 16px, 74px)` | alarm state band |
+| `t-hero` | `clamp(34px, 1.4vw + 18px, 56px)` | device identity |
+| `t-page` | `clamp(24px, 0.7vw + 16px, 34px)` | page titles |
+| `t-section` | `clamp(15px, 0.25vw + 12px, 18px)` | section headings |
+| `t-reading` | `clamp(28px, 1.4vw + 9px, 42px)` | sensor readings |
+| `t-metric` | `clamp(19px, 0.5vw + 11px, 26px)` | secondary metrics |
 | `t-body` | `clamp(14px, 0.25vw + 10.5px, 16px)` | body |
 | `t-meta` | `clamp(11.5px, 0.15vw + 10px, 13px)` | secondary text |
 | `t-label` | `clamp(10px, 0.1vw + 9px, 11px)` | mono labels |
 
-Measured: h2 27.6 px at 1366, 31.4 at 1920, 35.9 at 2560. Body 14 / 15.3 / 16.
-Sensor reading 30 / 37.8 / 46. JetBrains Mono for brand, titles, readings,
-identifiers, timestamps. Inter for navigation, controls, prose, table text.
+JetBrains Mono for titles, readings, identifiers and timestamps. Inter for prose,
+controls and table text. Radius 5 px surfaces, 4 px controls, 3 px tags. No glow,
+no soft shadows, no gradients except the skeleton shimmer.
 
-## Colour
+## Measured layout
 
-Unchanged charcoal set, used by state only:
+Playwright against a preview build, every area, three viewports:
 
-| Token | Value |
-|---|---|
-| canvas / rail | `#0C0E12` / `#101216` |
-| surface / elevated | `#15181E` / `#1D2128` |
-| border / border-soft | `#2B3038` / `#23272E` |
-| text / text-2 / text-3 | `#F1F3F5` / `#A1A1AA` / `#8B8B95` |
-| cyan | `#67E8F9` live, active, technical |
-| green | `#4ADE80` valid acquisition, fresh, quiet class |
-| amber | `#FBBF24` warming, stale, unverified, blocked |
-| red | `#F87171` alarm class, invalid, failure |
-| purple | `#A78BFA` models, training, predictions |
+| Viewport | Page width | Right gap | Horizontal overflow | h2 | Body |
+|---|---|---|---|---|---|
+| 1920 | 1880 wide track, 1560 room, 1040 focus | 20 / 180 / 440 | 0 px | 29.4 px | 15.3 px |
+| 1366 | 1366 | 0 px | 0 px | 25.6 px | 14 px |
+| 390 | 390 | 0 px | 0 px | 24 px | 14 px |
 
-Measured contrast at 1920: labels 5.7:1, spec labels 5.3:1, table headers 5.3:1,
-secondary body 6.9:1, primary text 16:1, status bar 11:1.
-
-## Component language
-
-Two weights plus two strips, so sections differ by importance:
-
-- `.panel` standard surface, no border, radius 6.
-- `.panel--prime` elevated with a hairline border, used once per screen for the
-  thing that screen is about.
-- `.spec` / `.adc-facts` data-sheet strips: label above value, hairline between
-  cells, no boxes inside boxes.
-- `.chart-panel` visualisation surface, edge to edge, toolbar on top.
-- `.sensor-card` measurement module: identity, socket, reading, quality, raw,
-  trace, baseline delta.
-- `.rec-panel` recording workspace, `.step` research workflow, `.dataset-row`
-  library row, `.eng` engineering table, `.banner` contextual alert,
-  `.empty` and `.sk-*` states.
-
-Radius is 6 px for surfaces, 4 px for segmented controls, 3 px for status tags.
-No pills, no glow, no shadows, no gradients beyond the skeleton shimmer.
-
-## Shell
-
-- Rail 232 px, rail background, hairline edge, scrollbars hidden.
-- One integrated status bar: device selector, then three separate cells for API,
-  socket and telemetry age, then account. An open socket is not hardware
-  freshness, so they never share one light.
-- Telemetry age comes from the device list last_seen and reads as prose ("12
-  seconds ago"), never "8799.9 s".
-- Device selection persists; with no stored choice the app prefers a physical
-  device and otherwise the first transmitting one. A stored device that left the
-  fleet keeps its option and says "(not in fleet)".
-- The global footer is gone. Ingest and actuation rules live in Settings.
-
-## Copy
-
-- Page subtitles removed where they repeated the page name; kept only where they
-  state what is being fetched or what the data cannot prove.
-- Long explanations moved into Info disclosures (a labelled details block):
-  channel mapping, ADC maths, verdict meaning, baseline rule, two counters,
-  integrity, compatibility, ingest and actuation.
-- Repeated disclaimers reduced to one contextual line per screen. Safety wording
-  that must stay visible stays visible: stale telemetry, synthetic source, no
-  model, insufficient samples, unverified mapping, actuation disabled.
+No text node under 10 px in any area at any of the three widths. The top bar is
+60 px at 1920, 104 px at 1366 (two deliberate rows), 132 px at 390. The 3D stage
+renders 78 faces, 77 with non-zero area, all inside the stage box at 1920.
 
 ## States
 
 | Screen | Loading | Empty | Error | Stale |
 |---|---|---|---|---|
-| Diagnostics | title, spec strip, two 4-row table skeletons | no register map | retry | amber notice |
-| Live | module tiles, chart skeleton, detection placeholders | nothing for device | retry copy | stale banner, muted readings |
-| Datasets | 5-row skeleton | no sessions, link to collection | unavailable | n/a |
+| Overview | module tiles, chart skeleton | nothing for device, names the cause | retry copy | stale banner, muted readings |
+| Architecture | live values absent, parts still listed | n/a (schematic) | n/a | n/a |
+| Recording | live modules | idle form | start or stop error | stale banner |
+| Datasets | 5-row skeleton | no sessions, link to recording | unavailable | n/a |
+| Train | readiness first | no datasets selected | train error | n/a |
 | Registry | 3-row skeleton | no models | unavailable | n/a |
 | Alarm | tiles and rows | no events | alarm unavailable | n/a |
 | Settings | field skeletons | n/a | config error | n/a |
-| Collection | live modules | idle form | start or stop error | stale banner |
-| Sensor Testing | chart skeleton | setup form | start error | n/a |
 
 Slow requests over 2.5 s add a "Still loading" line naming the plausible cause.
-Skeletons match the real geometry: Diagnostics blocks are 235 px in both states
-and the transition measured 0.0009 layout shift.
+Skeletons reuse the real geometry; the Overview skeleton is the tile strip plus
+the chart block, matching the loaded layout.
 
-## Per screen
+## Copy
 
-- **Overview**: device identity and class verdict first, spec strip, acquisition
-  rows, session trend, PCB socket array (3 x 2, S5 reserved), fleet table with
-  Select.
-- **Live Monitoring**: five measurement modules with socket and baseline delta,
-  then the trend with window, scale and legend controls, then a compact detection
-  row (decision and virtual alarm).
-- **Diagnostics**: ADC spec strip with "VDD nominal", socket selector that
-  highlights the matching register row and opens its details, ADC1 and ADC2
-  engineering tables with right aligned numeric columns.
-- **Sensor Testing**: setup, phase track (baseline, exposure, recovery), live
-  trace with baseline band, statistics, result with an explicit
-  insufficient-samples state, CSV export.
-- **Data Collection**: recording band, five live modules, session-scoped chart,
-  recent browser rows, completion summary, session history.
-- **Datasets**: library rows with eligibility, source, CSV, selection, and a
-  contextual synthetic note when a synthetic row is selected.
-- **SVM Training**: readiness first, three steps, name, acknowledge, train,
-  pipeline spec, holdout in a disclosure.
-- **Model Registry**: active model panel, artifacts table, holdout codes
-  translated, activation controls.
-- **Alarm & Events**: alarm panel dominant, policy spec, event history.
-- **Settings**: account, runtime, hardware profile, evidence and validation.
+- The Overview verdict is one sentence per state: alarm, quiet, unknown, no
+  model. "Unknown is not safe" and "a quiet verdict is not a false-alarm
+  certificate" stay visible, not inside a disclosure.
+- Long explanations live in Info disclosures: channel mapping, verdict meaning,
+  baseline rule, why the architecture drawing is schematic.
+- Actuation stays stated where it matters: the pump is wired, the alarm is
+  virtual, and the decision panel says so.
 
 ## Known limitations
 
 - MQ-135 is not emitted by the simulator, so that module reads n/a on synthetic
-  runs. The column exists for physical sessions.
+  runs.
 - Chart history is the browser session; the backend serves no historical window.
-- No per-sample endpoint exists for an open session, so recent rows are the
-  browser frames and the persisted count comes from the session list.
-- Screenshots were captured and measured programmatically. The agent that
-  produced this pass has no vision model, so pixel judgement was replaced by
-  geometry, contrast and overflow measurements. A human visual pass is still
-  worth doing.
+- The 3D scene is schematic and not to scale. Socket to channel assignment is
+  reference-derived; no meter measurement is recorded yet.
+- Measurements above came from Playwright geometry and computed contrast. The
+  agent doing this pass has no vision model, so no pixel judgement was made; a
+  human look at the captured screenshots is still worth doing.

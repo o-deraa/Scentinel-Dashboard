@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { api, authToken, wsUrl } from "./api";
-import { ChannelInspector } from "./ChannelInspector";
-import { Collection } from "./Collection";
-import { Datasets, useDatasetSelection } from "./Datasets";
-import { Live } from "./Live";
-import { Training, Registry } from "./Models";
-import { Settings } from "./Settings";
-import { Overview } from "./Overview";
 import { AlarmEvents } from "./AlarmEvents";
-import { ResponseTest } from "./ResponseTest";
+import { Architecture } from "./Architecture";
+import { Collect } from "./Collect";
+import { useDatasetSelection } from "./Datasets";
+import { Train } from "./Train";
+import { Monitor } from "./Monitor";
+import { Settings } from "./Settings";
 import { Login } from "./Login";
 import { useAuth } from "./auth";
 import { pushSample } from "./history";
@@ -16,39 +14,18 @@ import { Mark } from "./brand";
 import { Icon } from "./Icon";
 import { ago, ageFromIso } from "./time";
 
-type View =
-  | "overview" | "live" | "diagnostics" | "testing" | "collection"
-  | "datasets" | "training" | "registry" | "alarm" | "settings";
+type View = "overview" | "architecture" | "collection" | "training" | "alarm" | "settings";
+
+const NAV: { id: View; label: string; icon: string }[] = [
+  { id: "overview", label: "Overview", icon: "overview" },
+  { id: "architecture", label: "Architecture", icon: "architecture" },
+  { id: "collection", label: "Data Collection", icon: "collection" },
+  { id: "training", label: "Model Training", icon: "training" },
+  { id: "alarm", label: "Alarm & Events", icon: "alarm" },
+  { id: "settings", label: "Settings", icon: "settings" },
+];
 
 type Fleet = { device_id: string; last_seen: string; last_source: string; samples: number };
-
-const NAV: { group: string; items: { id: View; label: string; icon: string }[] }[] = [
-  {
-    group: "Monitor",
-    items: [
-      { id: "overview", label: "Overview", icon: "overview" },
-      { id: "live", label: "Live Monitoring", icon: "live" },
-      { id: "diagnostics", label: "Diagnostics", icon: "diagnostics" },
-      { id: "testing", label: "Sensor Testing", icon: "testing" },
-    ],
-  },
-  {
-    group: "Research",
-    items: [
-      { id: "collection", label: "Data Collection", icon: "collection" },
-      { id: "datasets", label: "Datasets", icon: "datasets" },
-      { id: "training", label: "SVM Training", icon: "training" },
-      { id: "registry", label: "Model Registry", icon: "registry" },
-    ],
-  },
-  {
-    group: "System",
-    items: [
-      { id: "alarm", label: "Alarm & Events", icon: "alarm" },
-      { id: "settings", label: "Settings", icon: "settings" },
-    ],
-  },
-];
 
 const DEVICE_KEY = "scentinel.device";
 const VIEW_KEY = "scentinel.view";
@@ -65,15 +42,17 @@ export function App() {
   const [deviceId, setDeviceId] = useState(() => read(DEVICE_KEY) || "scentinel-sim");
   const [view, setView] = useState<View>(() => {
     const stored = read(VIEW_KEY);
-    return NAV.some((g) => g.items.some((i) => i.id === stored)) ? (stored as View) : "overview";
+    return NAV.some((i) => i.id === stored) ? (stored as View) : "overview";
   });
   const [wsState, setWsState] = useState("closed");
   const [lastEvent, setLastEvent] = useState<string>("");
   const [backend, setBackend] = useState<"unknown" | "ok" | "down">("unknown");
-  const [navOpen, setNavOpen] = useState(false);
   const [fleet, setFleet] = useState<Fleet[]>([]);
   const [tick, setTick] = useState(Date.now());
+  // Shared across Data Collection and Model Training: what you tick as a
+  // dataset is what the training screen offers to fit on.
   const { selected, toggle, clear } = useDatasetSelection();
+  const [collectTab, setCollectTab] = useState<"recording" | "datasets">("recording");
 
   const gated = auth.configured && !auth.session;
   const ready = auth.ready;
@@ -157,8 +136,6 @@ export function App() {
     };
   }, [gated]);
 
-  const go = (id: View) => { setView(id); setNavOpen(false); };
-
   if (!ready) {
     return <main className="centered"><p className="loading">restoring session</p></main>;
   }
@@ -189,48 +166,26 @@ export function App() {
   const telemetryTone = sampleAge == null ? "warn" : sampleAge < 15000 ? "ok" : sampleAge < 120000 ? "warn" : "bad";
 
   return (
-    <div className={`shell${navOpen ? " nav-open" : ""}`}>
-      {navOpen && (
-        <button className="scrim" aria-label="Close navigation" onClick={() => setNavOpen(false)} />
-      )}
-
-      <aside className="rail" aria-label="Primary navigation">
+    <div className="shell">
+      <header className="topbar">
         <div className="brand">
-          <span style={{ color: "var(--cyan)", display: "inline-flex" }}><Mark size={20} /></span>
-          <b>Scentinel</b>
+          <Mark size={19} />
+          <span className="brand-word">Scentinel</span>
+          <span className="brand-sub">false-alarm detection</span>
         </div>
-        <div className="brand-tag">Sense. Analyze. Detect.</div>
 
-        <nav>
-          {NAV.map(({ group, items }) => (
-            <div key={group} className="nav-group">
-              <span className="nav-label">{group}</span>
-              {items.map((item) => (
-                <button key={item.id}
-                        className={`nav-item${view === item.id ? " active" : ""}`}
-                        aria-current={view === item.id ? "page" : undefined}
-                        onClick={() => go(item.id)}>
-                  <span className="nav-glyph"><Icon name={item.icon} size={17} /></span>{item.label}
-                </button>
-              ))}
-            </div>
+        <nav className="topnav" aria-label="Primary">
+          {NAV.map((item) => (
+            <button key={item.id}
+                    className={`nav-item${view === item.id ? " active" : ""}`}
+                    aria-current={view === item.id ? "page" : undefined}
+                    onClick={() => setView(item.id)}>
+              <span className="nav-glyph"><Icon name={item.icon} size={16} /></span>{item.label}
+            </button>
           ))}
         </nav>
-      </aside>
 
-      <div className="content">
-        <header className="mobile-bar">
-          <button className="nav-toggle" aria-expanded={navOpen} aria-label="Toggle navigation"
-                  onClick={() => setNavOpen((v) => !v)}>
-            <Icon name={navOpen ? "close" : "menu"} size={15} />
-          </button>
-          <span className="brand-mini">Scentinel</span>
-          <span className={`sb ${wsState === "open" ? "ok" : "warn"}`}>
-            <span className="dot" aria-hidden="true" />socket
-          </span>
-        </header>
-
-        <div className="statusbar">
+        <div className="topbar-right">
           <div className="device-picker">
             <label htmlFor="device" className="label">Device</label>
             <select id="device" value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
@@ -241,7 +196,6 @@ export function App() {
               ))}
             </select>
           </div>
-
           <span className={`sb ${backend === "ok" ? "ok" : "warn"}`}>
             <span className="dot" aria-hidden="true" />API
           </span>
@@ -251,36 +205,38 @@ export function App() {
           </span>
           <span className="sb-sep" aria-hidden="true" />
           <span className={`sb ${telemetryTone}`}>
-            <span className="dot" aria-hidden="true" />telemetry <b>{sampleAge == null ? "no data" : ago(sampleAge)}</b>
+            <span className="dot" aria-hidden="true" />
+            telemetry <b>{sampleAge == null ? "no data" : ago(sampleAge)}</b>
           </span>
-
-          <div className="statusbar-right">
-            <span className="sb">{lastEvent || "no frames yet"}</span>
-            {!auth.configured && <span className="pill pill-warn">dev auth</span>}
-            <span className="account">
-              {auth.configured ? auth.email ?? "signed in" : "local dev"}
-              {auth.configured && (
-                <button className="link" onClick={() => void auth.signOut()}>
-                  <Icon name="logout" size={13} /> Sign out
-                </button>
-              )}
-            </span>
-          </div>
+          <span className="sb-sep" aria-hidden="true" />
+          <span className="account">
+            {auth.configured ? auth.email ?? "signed in" : "local dev"}
+            {auth.configured && (
+              <button className="link" onClick={() => void auth.signOut()}>
+                <Icon name="logout" size={13} /> Sign out
+              </button>
+            )}
+          </span>
+          <span className="sb sb-event" title="last frame received on the socket">{lastEvent || "no frames yet"}</span>
         </div>
+      </header>
 
+      <main className="content">
         {auth.error && <p className="banner bad" role="alert" style={{ margin: "14px 28px 0" }}>{auth.error}</p>}
 
-        {view === "overview" && <Overview deviceId={deviceId} onSelect={setDeviceId} />}
-        {view === "live" && <Live deviceId={deviceId} />}
-        {view === "diagnostics" && <ChannelInspector deviceId={deviceId} />}
-        {view === "testing" && <ResponseTest deviceId={deviceId} />}
-        {view === "collection" && <Collection deviceId={deviceId} />}
-        {view === "datasets" && <Datasets selected={selected} onToggle={toggle} onNavigate={go} />}
-        {view === "training" && <Training selectedSessions={selected} onTrained={clear} onNavigate={go} />}
-        {view === "registry" && <Registry />}
+        {view === "overview" && <Monitor deviceId={deviceId} onSelect={setDeviceId} />}
+        {view === "architecture" && <Architecture deviceId={deviceId} />}
+        {view === "collection" && (
+          <Collect deviceId={deviceId} tab={collectTab} onTab={setCollectTab}
+                   selected={selected} onToggle={toggle}
+                   onNavigate={setView} />
+        )}
+        {view === "training" && (
+          <Train selectedSessions={selected} onTrained={clear} onNavigate={setView} />
+        )}
         {view === "alarm" && <AlarmEvents deviceId={deviceId} />}
         {view === "settings" && <Settings />}
-      </div>
+      </main>
     </div>
   );
 }
