@@ -34,7 +34,7 @@ from .storage import get_store, sha256
 FEATURES = ["mq2_mv", "mq5_mv", "mq7_mv", "mq8_mv", "temperature_c", "humidity_rh"]
 # Decision mapping is a *policy*, deliberately narrow: only classes that this
 # project treats as fire sources raise a virtual alarm. Actuation stays off.
-ALARM_CLASSES = {"kayu", "kertas", "daun"}
+ALARM_CLASSES = {"kardus", "tissue"}
 MIN_GROUPS_PER_CLASS = 1  # explicit feasibility floor; report it, never hide it
 
 
@@ -88,8 +88,16 @@ def train_svm(samples, *, name: str, profile: dict, dataset_source: str,
     if min(group_counts.values()) < MIN_GROUPS_PER_CLASS:
         raise TrainingError(f"not enough independent sessions per class: {dict(group_counts)}")
 
-    splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)
-    train_idx, test_idx = next(splitter.split(X, y, groups))
+    # Holdout by session, but stratified so no class loses every session to the
+    # test set. A plain group shuffle put both dupa sessions in the holdout once,
+    # which trained a model that could not emit "dupa" at all.
+    holdout_splits = min(5, min(group_counts.values()))
+    if holdout_splits >= 2:
+        splitter = StratifiedGroupKFold(n_splits=holdout_splits, shuffle=True, random_state=42)
+        train_idx, test_idx = next(splitter.split(X, y, groups))
+    else:
+        splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)
+        train_idx, test_idx = next(splitter.split(X, y, groups))
     X_train, X_test, y_train, y_test = X[train_idx], X[test_idx], y[train_idx], y[test_idx]
 
     if len(set(y_train)) < 2:

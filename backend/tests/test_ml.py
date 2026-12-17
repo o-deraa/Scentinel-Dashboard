@@ -63,9 +63,11 @@ def test_non_ok_status_blocks_inference():
 
 
 def test_decision_policy_alarms_only_fire_classes():
-    assert decide("kayu") == "ALARM"
+    assert decide("kardus") == "ALARM"
+    assert decide("tissue") == "ALARM"
     assert decide("dupa") == "QUIET"
-    assert decide("normal") == "QUIET"
+    assert decide("rokok") == "QUIET"
+    assert decide("netral") == "QUIET"
 
 
 def test_compatibility_detects_mapping_change():
